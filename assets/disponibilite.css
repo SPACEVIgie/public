@@ -2,17 +2,17 @@
    Mêmes jetons que tunnel.css / mon-espace.css (palette bordeaux #920157), redéfinis ici pour que
    ce shortcode fonctionne seul sur une page qui ne charge pas les deux autres. */
 .spd-app, .spd-erreur-config {
-  --spd-bordeaux: #920157;
-  --spd-bordeaux-hover: #871a58;
-  --spd-rose-pale: #fdf5f9;
-  --spd-text: #1E1E1E;
-  --spd-text-soft: #6b5560;
-  --spd-border: #ecd9e3;
-  --spd-border-soft: #f4e6ee;
-  --spd-info-bg: #fbf0e0;
-  --spd-info: #a8631a;
-  --spd-alert: #a4123f;
-  --spd-alert-bg: #fce9ee;
+  --spd-bordeaux: var(--sresa-couleur-bordeaux, #920157);
+  --spd-bordeaux-hover: var(--sresa-couleur-bordeaux-hover, #871a58);
+  --spd-rose-pale: var(--sresa-couleur-rose-pale, #fdf5f9);
+  --spd-text: var(--sresa-couleur-text, #1E1E1E);
+  --spd-text-soft: var(--sresa-couleur-text-soft, #6b5560);
+  --spd-border: var(--sresa-couleur-border, #ecd9e3);
+  --spd-border-soft: var(--sresa-couleur-border-soft, #f4e6ee);
+  --spd-info-bg: var(--sresa-couleur-warn-bg, #fbf0e0);
+  --spd-info: var(--sresa-couleur-warn, #a8631a);
+  --spd-alert: var(--sresa-couleur-alert, #a4123f);
+  --spd-alert-bg: var(--sresa-couleur-alert-bg, #fce9ee);
 
   max-width: 420px;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
@@ -23,83 +23,83 @@
 .spd-app *, .spd-app *::before, .spd-app *::after { box-sizing: border-box; }
 
 .spd-erreur-config {
-  padding: 12px 16px; border: 1px dashed var(--spd-alert); border-radius: 10px;
+  padding: var(--sresa-espace-12, 12px) var(--sresa-espace-16, 16px); border: 1px dashed var(--spd-alert); border-radius: var(--sresa-rayon-10, 10px);
   background: var(--spd-alert-bg); color: var(--spd-alert); font-size: 13px;
 }
 
-.spd-loading { text-align: center; padding: 20px; color: var(--spd-text-soft); font-size: 13.5px; }
+.spd-loading { text-align: center; padding: var(--sresa-espace-20, 20px); color: var(--spd-text-soft); font-size: 13.5px; }
 
 .spd-card {
-  background: #fff; border: 1px solid var(--spd-border-soft); border-radius: 14px; padding: 20px 22px;
+  background: var(--sresa-couleur-blanc, #fff); border: 1px solid var(--spd-border-soft); border-radius: var(--sresa-rayon-14, 14px); padding: var(--sresa-espace-20, 20px) var(--sresa-espace-22, 22px);
 }
 
-.spd-field { margin-bottom: 14px; }
+.spd-field { margin-bottom: var(--sresa-espace-14, 14px); }
 .spd-field:last-child { margin-bottom: 0; }
-.spd-field label { display: block; font-size: 12px; font-weight: 700; color: var(--spd-text-soft); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 6px; }
+.spd-field label { display: block; font-size: 12px; font-weight: 700; color: var(--spd-text-soft); text-transform: uppercase; letter-spacing: .03em; margin-bottom: var(--sresa-espace-6, 6px); }
 .spd-field select, .spd-field input {
-  width: 100%; padding: 10px 12px; border: 1px solid var(--spd-border); border-radius: 9px;
-  font-size: 14px; font-family: inherit; color: var(--spd-text); background: #fff;
+  width: 100%; padding: var(--sresa-espace-10, 10px) var(--sresa-espace-12, 12px); border: 1px solid var(--spd-border); border-radius: var(--sresa-rayon-9, 9px);
+  font-size: 14px; font-family: inherit; color: var(--spd-text); background: var(--sresa-couleur-blanc, #fff);
 }
 .spd-field select:focus, .spd-field input:focus { outline: none; border-color: var(--spd-bordeaux); }
-.spd-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.spd-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sresa-espace-12, 12px); }
 
-.spd-banner { padding: 12px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; margin-top: 14px; }
+.spd-banner { padding: var(--sresa-espace-12, 12px) var(--sresa-espace-14, 14px); border-radius: var(--sresa-rayon-10, 10px); font-size: 13px; font-weight: 600; margin-top: var(--sresa-espace-14, 14px); }
 .spd-banner.spd-error { background: var(--spd-alert-bg); color: var(--spd-alert); }
 .spd-banner.spd-info { background: var(--spd-info-bg); color: var(--spd-info); }
 
-.spd-result { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--spd-border-soft); }
+.spd-result { margin-top: var(--sresa-espace-16, 16px); padding-top: var(--sresa-espace-16, 16px); border-top: 1px solid var(--spd-border-soft); }
 .spd-result-label { font-size: 12px; font-weight: 700; color: var(--spd-text-soft); text-transform: uppercase; letter-spacing: .03em; }
-.spd-result-date { font-size: 20px; font-weight: 700; color: var(--spd-bordeaux); margin: 4px 0 2px; }
-.spd-result-tarif { margin-bottom: 12px; }
+.spd-result-date { font-size: 20px; font-weight: 700; color: var(--spd-bordeaux); margin: var(--sresa-espace-4, 4px) 0 var(--sresa-espace-2, 2px); }
+.spd-result-tarif { margin-bottom: var(--sresa-espace-12, 12px); }
 /* HT en avant / TTC en information (§4 — hiérarchie reprise des fiches salle du site public, qui
    affichent le HT en avant sur leurs cartes tarifaires). Le TTC reste toujours visible. */
 .spd-tarif-ht { display: block; font-size: 16px; font-weight: 700; color: var(--spd-text); }
-.spd-tarif-ttc { display: block; font-size: 12.5px; color: var(--spd-text-soft); margin-top: 1px; }
+.spd-tarif-ttc { display: block; font-size: 12.5px; color: var(--spd-text-soft); margin-top: var(--sresa-espace-1, 1px); }
 
 .spd-duree-unique {
-  padding: 10px 12px; border: 1px solid var(--spd-border-soft); border-radius: 9px;
+  padding: var(--sresa-espace-10, 10px) var(--sresa-espace-12, 12px); border: 1px solid var(--spd-border-soft); border-radius: var(--sresa-rayon-9, 9px);
   font-size: 14px; background: var(--spd-rose-pale); color: var(--spd-text);
 }
 
-.spd-actions { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+.spd-actions { display: flex; align-items: center; gap: var(--sresa-espace-12, 12px); margin-top: var(--sresa-espace-12, 12px); flex-wrap: wrap; }
 .spd-btn {
-  font-size: 13.5px; font-weight: 600; padding: 10px 16px; border-radius: 9px;
-  border: 1px solid var(--spd-border); background: #fff; color: var(--spd-text);
+  font-size: 13.5px; font-weight: 600; padding: var(--sresa-espace-10, 10px) var(--sresa-espace-16, 16px); border-radius: var(--sresa-rayon-9, 9px);
+  border: 1px solid var(--spd-border); background: var(--sresa-couleur-blanc, #fff); color: var(--spd-text);
   cursor: pointer; text-decoration: none; display: inline-block;
 }
 .spd-btn:hover { border-color: var(--spd-bordeaux); background: var(--spd-rose-pale); color: var(--spd-text); }
-.spd-btn.spd-primary { background: var(--spd-bordeaux); border-color: var(--spd-bordeaux); color: #fff; }
-.spd-btn.spd-primary:hover { background: var(--spd-bordeaux-hover); border-color: var(--spd-bordeaux-hover); color: #fff; }
-.spd-btn.spd-ghost { border-color: transparent; color: var(--spd-text-soft); background: none; padding-left: 4px; padding-right: 4px; }
+.spd-btn.spd-primary { background: var(--spd-bordeaux); border-color: var(--spd-bordeaux); color: var(--sresa-couleur-blanc, #fff); }
+.spd-btn.spd-primary:hover { background: var(--spd-bordeaux-hover); border-color: var(--spd-bordeaux-hover); color: var(--sresa-couleur-blanc, #fff); }
+.spd-btn.spd-ghost { border-color: transparent; color: var(--spd-text-soft); background: none; padding-left: var(--sresa-espace-4, 4px); padding-right: var(--sresa-espace-4, 4px); }
 .spd-hint { font-size: 12.5px; color: var(--spd-text-soft); }
 
 /* Calendrier (§4.3) — « Voir une autre date » ouvre ce panneau plutôt que d'avancer jour par jour. */
 .spd-cal-retour {
-  border: none; background: none; padding: 0; margin-bottom: 10px; color: var(--spd-text-soft);
+  border: none; background: none; padding: 0; margin-bottom: var(--sresa-espace-10, 10px); color: var(--spd-text-soft);
   font-size: 12.5px; cursor: pointer; display: block;
 }
 .spd-cal-retour:hover { color: var(--spd-bordeaux); }
-.spd-cal-sous-titre { font-size: 12px; font-weight: 700; color: var(--spd-text-soft); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 10px; }
-.spd-cal-mois-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.spd-cal-sous-titre { font-size: 12px; font-weight: 700; color: var(--spd-text-soft); text-transform: uppercase; letter-spacing: .03em; margin-bottom: var(--sresa-espace-10, 10px); }
+.spd-cal-mois-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sresa-espace-10, 10px); }
 .spd-cal-titre { font-size: 14px; font-weight: 700; color: var(--spd-text); text-transform: capitalize; }
 .spd-cal-nav {
-  border: 1px solid var(--spd-border); background: #fff; border-radius: 7px; width: 28px; height: 28px;
+  border: 1px solid var(--spd-border); background: var(--sresa-couleur-blanc, #fff); border-radius: var(--sresa-rayon-7, 7px); width: 28px; height: 28px;
   cursor: pointer; color: var(--spd-text); font-size: 15px; line-height: 1; padding: 0;
 }
 .spd-cal-nav:hover:not(:disabled) { border-color: var(--spd-bordeaux); color: var(--spd-bordeaux); }
 .spd-cal-nav:disabled { opacity: .35; cursor: default; }
-.spd-cal-entetesem { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 11px; font-weight: 700; color: var(--spd-text-soft); margin-bottom: 4px; }
-.spd-cal-grille { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.spd-cal-entetesem { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 11px; font-weight: 700; color: var(--spd-text-soft); margin-bottom: var(--sresa-espace-4, 4px); }
+.spd-cal-grille { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--sresa-espace-4, 4px); }
 .spd-cal-cell {
-  aspect-ratio: 1; border-radius: 7px; border: 1px solid transparent; font-size: 12.5px;
+  aspect-ratio: 1; border-radius: var(--sresa-rayon-7, 7px); border: 1px solid transparent; font-size: 12.5px;
   display: flex; align-items: center; justify-content: center; background: none;
   color: var(--spd-text-soft); font-family: inherit; padding: 0;
 }
 .spd-cal-vide { visibility: hidden; }
 .spd-cal-dispo { background: var(--spd-rose-pale); border-color: var(--spd-border); color: var(--spd-bordeaux); font-weight: 600; cursor: pointer; }
-.spd-cal-dispo:hover { background: var(--spd-bordeaux); border-color: var(--spd-bordeaux); color: #fff; }
-.spd-cal-indispo { background: #f5f2f3; color: #c8bcc2; text-decoration: line-through; }
-.spd-cal-legende { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--spd-text-soft); margin-top: 12px; }
-.spd-cal-puce { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.spd-cal-dispo:hover { background: var(--spd-bordeaux); border-color: var(--spd-bordeaux); color: var(--sresa-couleur-blanc, #fff); }
+.spd-cal-indispo { background: var(--sresa-couleur-indispo-bg, #f5f2f3); color: var(--sresa-couleur-indispo, #c8bcc2); text-decoration: line-through; }
+.spd-cal-legende { display: flex; align-items: center; gap: var(--sresa-espace-6, 6px); font-size: 11.5px; color: var(--spd-text-soft); margin-top: var(--sresa-espace-12, 12px); }
+.spd-cal-puce { width: 9px; height: 9px; border-radius: var(--sresa-rayon-3, 3px); display: inline-block; }
 .spd-cal-puce-dispo { background: var(--spd-rose-pale); border: 1px solid var(--spd-bordeaux); }
-.spd-cal-puce-indispo { background: #f5f2f3; margin-left: 10px; }
+.spd-cal-puce-indispo { background: var(--sresa-couleur-indispo-bg, #f5f2f3); margin-left: var(--sresa-espace-10, 10px); }

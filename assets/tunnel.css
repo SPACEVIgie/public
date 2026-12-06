@@ -1,20 +1,20 @@
 /* S-PACE Réservation — namespacé .spr- pour ne rien heurter du thème hôte */
 .spr-app {
-  --spr-bordeaux: #920157;
-  --spr-bordeaux-hover: #871a58;
-  --spr-rose: #bc5790;
-  --spr-rose-pale: #fdf5f9;
-  --spr-text: #1E1E1E;
-  --spr-text-soft: #6b5560;
-  --spr-border: #ecd9e3;
-  --spr-border-soft: #f4e6ee;
-  --spr-ok: #2f7d5c;
-  --spr-ok-bg: #e9f5ef;
-  --spr-warn: #a8631a;
-  --spr-warn-bg: #fbf0e0;
-  --spr-alert: #a4123f;
-  --spr-alert-bg: #fce9ee;
-  --spr-note: #5f6270;
+  --spr-bordeaux: var(--sresa-couleur-bordeaux, #920157);
+  --spr-bordeaux-hover: var(--sresa-couleur-bordeaux-hover, #871a58);
+  --spr-rose: var(--sresa-couleur-rose, #bc5790);
+  --spr-rose-pale: var(--sresa-couleur-rose-pale, #fdf5f9);
+  --spr-text: var(--sresa-couleur-text, #1E1E1E);
+  --spr-text-soft: var(--sresa-couleur-text-soft, #6b5560);
+  --spr-border: var(--sresa-couleur-border, #ecd9e3);
+  --spr-border-soft: var(--sresa-couleur-border-soft, #f4e6ee);
+  --spr-ok: var(--sresa-couleur-ok, #2f7d5c);
+  --spr-ok-bg: var(--sresa-couleur-ok-bg, #e9f5ef);
+  --spr-warn: var(--sresa-couleur-warn, #a8631a);
+  --spr-warn-bg: var(--sresa-couleur-warn-bg, #fbf0e0);
+  --spr-alert: var(--sresa-couleur-alert, #a4123f);
+  --spr-alert-bg: var(--sresa-couleur-alert-bg, #fce9ee);
+  --spr-note: var(--sresa-couleur-note, #5f6270);
 
   max-width: 760px;
   margin: 0 auto;
@@ -25,82 +25,82 @@
 }
 .spr-app *, .spr-app *::before, .spr-app *::after { box-sizing: border-box; }
 
-.spr-loading, .spr-empty { text-align: center; padding: 40px 20px; color: var(--spr-text-soft); }
+.spr-loading, .spr-empty { text-align: center; padding: var(--sresa-espace-40, 40px) var(--sresa-espace-20, 20px); color: var(--spr-text-soft); }
 
 .spr-card {
-  background: #fff;
+  background: var(--sresa-couleur-blanc, #fff);
   border: 1px solid var(--spr-border-soft);
-  border-radius: 14px;
-  padding: 26px 28px;
-  margin-bottom: 18px;
+  border-radius: var(--sresa-rayon-14, 14px);
+  padding: var(--sresa-espace-26, 26px) var(--sresa-espace-28, 28px);
+  margin-bottom: var(--sresa-espace-18, 18px);
 }
 
-.spr-steps { display: flex; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 4px; }
+.spr-steps { display: flex; align-items: center; margin-bottom: var(--sresa-espace-24, 24px); flex-wrap: wrap; gap: var(--sresa-espace-4, 4px); }
 .spr-step-dot {
   width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--spr-border);
-  background: #fff; display: flex; align-items: center; justify-content: center;
+  background: var(--sresa-couleur-blanc, #fff); display: flex; align-items: center; justify-content: center;
   font-size: 12px; font-weight: 600; color: var(--spr-text-soft); flex-shrink: 0;
 }
-.spr-step-dot.done { background: var(--spr-ok); border-color: var(--spr-ok); color: #fff; }
-.spr-step-dot.active { background: var(--spr-bordeaux); border-color: var(--spr-bordeaux); color: #fff; }
+.spr-step-dot.done { background: var(--spr-ok); border-color: var(--spr-ok); color: var(--sresa-couleur-blanc, #fff); }
+.spr-step-dot.active { background: var(--spr-bordeaux); border-color: var(--spr-bordeaux); color: var(--sresa-couleur-blanc, #fff); }
 .spr-step-line { flex: 1; height: 1px; background: var(--spr-border); min-width: 14px; }
 
-.spr-title { font-size: 20px; font-weight: 700; margin: 0 0 4px; color: var(--spr-text); }
-.spr-subtitle { color: var(--spr-text-soft); font-size: 13.5px; margin: 0 0 20px; }
+.spr-title { font-size: 20px; font-weight: 700; margin: 0 0 var(--sresa-espace-4, 4px); color: var(--spr-text); }
+.spr-subtitle { color: var(--spr-text-soft); font-size: 13.5px; margin: 0 0 var(--sresa-espace-20, 20px); }
 
-.spr-field { margin-bottom: 16px; }
-.spr-field label { display: block; font-size: 12.5px; font-weight: 700; color: var(--spr-text-soft); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 6px; }
+.spr-field { margin-bottom: var(--sresa-espace-16, 16px); }
+.spr-field label { display: block; font-size: 12.5px; font-weight: 700; color: var(--spr-text-soft); text-transform: uppercase; letter-spacing: .03em; margin-bottom: var(--sresa-espace-6, 6px); }
 .spr-field input, .spr-field select, .spr-field textarea {
-  width: 100%; padding: 11px 13px; border: 1px solid var(--spr-border); border-radius: 9px;
-  font-size: 14.5px; font-family: inherit; color: var(--spr-text); background: #fff;
+  width: 100%; padding: var(--sresa-espace-11, 11px) var(--sresa-espace-13, 13px); border: 1px solid var(--spr-border); border-radius: var(--sresa-rayon-9, 9px);
+  font-size: 14.5px; font-family: inherit; color: var(--spr-text); background: var(--sresa-couleur-blanc, #fff);
 }
 .spr-field input:focus, .spr-field select:focus, .spr-field textarea:focus { outline: none; border-color: var(--spr-rose); }
-.spr-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.spr-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sresa-espace-16, 16px); }
 @media (max-width: 560px) { .spr-grid-2 { grid-template-columns: 1fr; } }
 
 .spr-btn {
-  font-size: 14px; font-weight: 600; padding: 12px 20px; border-radius: 9px;
-  border: 1px solid var(--spr-border); background: #fff; color: var(--spr-text);
+  font-size: 14px; font-weight: 600; padding: var(--sresa-espace-12, 12px) var(--sresa-espace-20, 20px); border-radius: var(--sresa-rayon-9, 9px);
+  border: 1px solid var(--spr-border); background: var(--sresa-couleur-blanc, #fff); color: var(--spr-text);
   cursor: pointer; transition: all .15s ease;
 }
 .spr-btn:hover { border-color: var(--spr-rose); background: var(--spr-rose-pale); }
-.spr-btn.spr-primary { background: var(--spr-bordeaux); border-color: var(--spr-bordeaux); color: #fff; }
+.spr-btn.spr-primary { background: var(--spr-bordeaux); border-color: var(--spr-bordeaux); color: var(--sresa-couleur-blanc, #fff); }
 .spr-btn.spr-primary:hover { background: var(--spr-bordeaux-hover); border-color: var(--spr-bordeaux-hover); }
 .spr-btn.spr-ghost { border-color: transparent; color: var(--spr-text-soft); background: none; }
 .spr-btn:disabled { opacity: .5; cursor: not-allowed; }
-.spr-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; gap: 12px; }
+.spr-actions { display: flex; justify-content: space-between; align-items: center; margin-top: var(--sresa-espace-22, 22px); gap: var(--sresa-espace-12, 12px); }
 .spr-actions.spr-end { justify-content: flex-end; }
 
-.spr-banner { padding: 12px 16px; border-radius: 10px; font-size: 13.5px; font-weight: 600; margin-bottom: 16px; }
+.spr-banner { padding: var(--sresa-espace-12, 12px) var(--sresa-espace-16, 16px); border-radius: var(--sresa-rayon-10, 10px); font-size: 13.5px; font-weight: 600; margin-bottom: var(--sresa-espace-16, 16px); }
 .spr-banner.spr-error { background: var(--spr-alert-bg); color: var(--spr-alert); }
 .spr-banner.spr-ok { background: var(--spr-ok-bg); color: var(--spr-ok); }
 .spr-banner.spr-info { background: var(--spr-rose-pale); color: var(--spr-bordeaux); }
 
-.spr-room-item { margin-bottom: 10px; }
+.spr-room-item { margin-bottom: var(--sresa-espace-10, 10px); }
 .spr-room-option {
-  display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1.5px solid var(--spr-border);
-  border-radius: 12px; cursor: pointer; transition: all .12s ease;
+  display: flex; align-items: center; gap: var(--sresa-espace-12, 12px); padding: var(--sresa-espace-14, 14px) var(--sresa-espace-16, 16px); border: 1.5px solid var(--spr-border);
+  border-radius: var(--sresa-rayon-12, 12px); cursor: pointer; transition: all .12s ease;
 }
 .spr-room-option:hover { border-color: var(--spr-rose); }
 .spr-room-option.spr-selected { border-color: var(--spr-bordeaux); background: var(--spr-rose-pale); }
 .spr-room-option input { margin: 0; flex-shrink: 0; }
 .spr-room-option .spr-room-main { flex: 1; min-width: 0; }
 .spr-room-option .spr-room-name { font-weight: 700; font-size: 15px; }
-.spr-room-option .spr-room-tag { font-size: 11.5px; color: var(--spr-warn); background: var(--spr-warn-bg); padding: 2px 8px; border-radius: 100px; font-weight: 700; margin-left: 8px; white-space: nowrap; }
-.spr-room-option .spr-room-cap { font-size: 12.5px; color: var(--spr-text-soft); margin-top: 2px; }
+.spr-room-option .spr-room-tag { font-size: 11.5px; color: var(--spr-warn); background: var(--spr-warn-bg); padding: var(--sresa-espace-2, 2px) var(--sresa-espace-8, 8px); border-radius: var(--sresa-rayon-pilule, 100px); font-weight: 700; margin-left: var(--sresa-espace-8, 8px); white-space: nowrap; }
+.spr-room-option .spr-room-cap { font-size: 12.5px; color: var(--spr-text-soft); margin-top: var(--sresa-espace-2, 2px); }
 /* HT en avant / TTC en information (§4, 25/08 — même hiérarchie que [space_disponibilite] et les
    fiches salle du site public). */
 .spr-room-option .spr-room-price { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; text-align: right; white-space: nowrap; }
 .spr-room-option .spr-room-price-ht { font-weight: 700; font-size: 15px; color: var(--spr-bordeaux); }
 .spr-room-option .spr-room-price-ttc { font-weight: 500; font-size: 11.5px; color: var(--spr-text-soft); }
 .spr-room-option .spr-room-price-devis { font-weight: 600; font-size: 13px; color: var(--spr-text-soft); }
-.spr-room-fiche { display: inline-block; margin: 4px 0 0 42px; font-size: 12.5px; font-weight: 600; color: var(--spr-bordeaux); text-decoration: none; }
+.spr-room-fiche { display: inline-block; margin: var(--sresa-espace-4, 4px) 0 0 var(--sresa-espace-42, 42px); font-size: 12.5px; font-weight: 600; color: var(--spr-bordeaux); text-decoration: none; }
 .spr-room-fiche:hover { text-decoration: underline; }
-.spr-hint { font-size: 12.5px; color: var(--spr-text-soft); margin: -8px 0 14px; }
+.spr-hint { font-size: 12.5px; color: var(--spr-text-soft); margin: -8px 0 var(--sresa-espace-14, 14px); }
 
 .spr-tarif-box {
-  display: flex; justify-content: space-between; align-items: center; padding: 16px 18px;
-  background: var(--spr-rose-pale); border-radius: 12px; margin: 18px 0;
+  display: flex; justify-content: space-between; align-items: center; padding: var(--sresa-espace-16, 16px) var(--sresa-espace-18, 18px);
+  background: var(--spr-rose-pale); border-radius: var(--sresa-rayon-12, 12px); margin: var(--sresa-espace-18, 18px) 0;
 }
 .spr-tarif-box .spr-tarif-lbl { font-size: 13px; color: var(--spr-text-soft); font-weight: 600; }
 .spr-tarif-box .spr-tarif-val { font-size: 24px; font-weight: 700; color: var(--spr-bordeaux); }
@@ -109,10 +109,10 @@
 /* Annonce de remise (29/08) — texte fourni par le serveur (calculerTarif, libelle_annonce),
    affiché près du prix. §25 : seuls les actionnables sont colorés, une remise n'en est pas une —
    toujours en note discrète, jamais en encart coloré. Absent quand aucune remise ne s'applique. */
-.spr-annonce-remise { font-size: 12.5px; color: var(--spr-note); margin-top: 4px; }
+.spr-annonce-remise { font-size: 12.5px; color: var(--spr-note); margin-top: var(--sresa-espace-4, 4px); }
 
 .spr-option-row {
-  display: flex; align-items: center; justify-content: space-between; padding: 12px 0;
+  display: flex; align-items: center; justify-content: space-between; padding: var(--sresa-espace-12, 12px) 0;
   border-bottom: 1px solid var(--spr-border-soft);
 }
 .spr-option-row:last-child { border-bottom: none; }
@@ -123,9 +123,9 @@
    style discret. Utilisée aussi hors .spr-option-row (récap pause, modale). */
 .spr-option-price-secondary, .spr-montant-ttc + .spr-option-price-secondary { color: var(--spr-text-soft); opacity: .75; }
 .spr-montant-ttc { font-weight: 600; }
-.spr-option-row .spr-qty { display: flex; align-items: center; gap: 8px; }
+.spr-option-row .spr-qty { display: flex; align-items: center; gap: var(--sresa-espace-8, 8px); }
 .spr-option-row .spr-qty button {
-  width: 28px; height: 28px; border-radius: 7px; border: 1px solid var(--spr-border); background: #fff;
+  width: 28px; height: 28px; border-radius: var(--sresa-rayon-7, 7px); border: 1px solid var(--spr-border); background: var(--sresa-couleur-blanc, #fff);
   cursor: pointer; font-size: 15px; line-height: 1;
 }
 .spr-option-row .spr-qty span { min-width: 20px; text-align: center; font-weight: 600; }
@@ -133,89 +133,89 @@
 /* (29/08, refonte modale pause) — remplace les six lignes de quantité par formule : une liste
    récap des pauses déjà ajoutées (modifiable/supprimable) + un bouton « + Ajouter une pause »
    qui ouvre la modale ci-dessous. */
-.spr-pause-list { margin-bottom: 10px; }
+.spr-pause-list { margin-bottom: var(--sresa-espace-10, 10px); }
 .spr-pause-line {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sresa-espace-10, 10px); padding: var(--sresa-espace-10, 10px) 0;
   border-bottom: 1px solid var(--spr-border-soft);
 }
 .spr-pause-line:last-child { border-bottom: none; }
 .spr-pause-line-nom { font-weight: 600; font-size: 14px; }
-.spr-pause-line-detail { font-size: 12.5px; color: var(--spr-text-soft); margin-top: 2px; }
-.spr-pause-line-actions { display: flex; gap: 6px; flex-shrink: 0; }
-.spr-pause-line-actions .spr-btn { padding: 6px 10px; font-size: 12.5px; }
+.spr-pause-line-detail { font-size: 12.5px; color: var(--spr-text-soft); margin-top: var(--sresa-espace-2, 2px); }
+.spr-pause-line-actions { display: flex; gap: var(--sresa-espace-6, 6px); flex-shrink: 0; }
+.spr-pause-line-actions .spr-btn { padding: var(--sresa-espace-6, 6px) var(--sresa-espace-10, 10px); font-size: 12.5px; }
 
 /* Modale « Ajouter/Modifier une pause » (§1) — overlay plein écran, carte centrée, même famille
    visuelle que .spr-card (rayon, ombre) pour ne pas introduire un second style. */
 .spr-modal-overlay {
-  position: fixed; inset: 0; background: rgba(30, 30, 30, .45); display: flex; align-items: center;
-  justify-content: center; padding: 16px; z-index: 1000;
+  position: fixed; inset: 0; background: var(--sresa-couleur-voile, rgba(30, 30, 30, .45)); display: flex; align-items: center;
+  justify-content: center; padding: var(--sresa-espace-16, 16px); z-index: 1000;
 }
 .spr-modal {
-  background: #fff; border-radius: 14px; padding: 22px 24px; width: 100%; max-width: 420px;
-  max-height: calc(100vh - 32px); overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,.2);
+  background: var(--sresa-couleur-blanc, #fff); border-radius: var(--sresa-rayon-14, 14px); padding: var(--sresa-espace-22, 22px) var(--sresa-espace-24, 24px); width: 100%; max-width: 420px;
+  max-height: calc(100vh - 32px); overflow-y: auto; box-shadow: 0 10px 40px var(--sresa-couleur-ombre, rgba(0,0,0,.2));
 }
-.spr-modal-title { font-size: 17px; font-weight: 700; margin-bottom: 14px; }
-.spr-pause-modal-prix { font-size: 13.5px; margin: -6px 0 14px; }
+.spr-modal-title { font-size: 17px; font-weight: 700; margin-bottom: var(--sresa-espace-14, 14px); }
+.spr-pause-modal-prix { font-size: 13.5px; margin: -6px 0 var(--sresa-espace-14, 14px); }
 .spr-pause-modal-descriptif {
-  font-size: 13px; color: var(--spr-text-soft); background: var(--spr-rose-pale); border-radius: 10px;
-  padding: 10px 12px; margin: -4px 0 14px;
+  font-size: 13px; color: var(--spr-text-soft); background: var(--spr-rose-pale); border-radius: var(--sresa-rayon-10, 10px);
+  padding: var(--sresa-espace-10, 10px) var(--sresa-espace-12, 12px); margin: -4px 0 var(--sresa-espace-14, 14px);
 }
 
 /* Bandeau d'annulation (cran ②, §4 diagnostic) — jamais une confirmation AVANT l'action, juste
    une possibilité de revenir en arrière juste après (~6s, minuteur JS côté tunnel.js). */
 .spr-undo-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  background: var(--spr-text); color: #fff; border-radius: 10px; padding: 10px 14px;
-  margin-top: 12px; font-size: 13px;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sresa-espace-12, 12px);
+  background: var(--spr-text); color: var(--sresa-couleur-blanc, #fff); border-radius: var(--sresa-rayon-10, 10px); padding: var(--sresa-espace-10, 10px) var(--sresa-espace-14, 14px);
+  margin-top: var(--sresa-espace-12, 12px); font-size: 13px;
 }
-.spr-undo-bar .spr-btn { color: #fff; border-color: rgba(255,255,255,.4); background: none; }
-.spr-undo-bar .spr-btn:hover { border-color: #fff; background: rgba(255,255,255,.1); }
+.spr-undo-bar .spr-btn { color: var(--sresa-couleur-blanc, #fff); border-color: var(--sresa-couleur-blanc-40, rgba(255,255,255,.4)); background: none; }
+.spr-undo-bar .spr-btn:hover { border-color: var(--sresa-couleur-blanc, #fff); background: var(--sresa-couleur-blanc-10, rgba(255,255,255,.1)); }
 
-.spr-payment-choice { display: flex; flex-direction: column; gap: 10px; margin: 16px 0; }
+.spr-payment-choice { display: flex; flex-direction: column; gap: var(--sresa-espace-10, 10px); margin: var(--sresa-espace-16, 16px) 0; }
 .spr-payment-option {
-  display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px; border: 1.5px solid var(--spr-border);
-  border-radius: 12px; cursor: pointer;
+  display: flex; align-items: flex-start; gap: var(--sresa-espace-10, 10px); padding: var(--sresa-espace-14, 14px) var(--sresa-espace-16, 16px); border: 1.5px solid var(--spr-border);
+  border-radius: var(--sresa-rayon-12, 12px); cursor: pointer;
 }
 .spr-payment-option.spr-selected { border-color: var(--spr-bordeaux); background: var(--spr-rose-pale); }
-.spr-payment-option input { margin-top: 3px; }
+.spr-payment-option input { margin-top: var(--sresa-espace-3, 3px); }
 .spr-payment-option .spr-po-title { font-weight: 700; font-size: 14px; }
-.spr-payment-option .spr-po-sub { font-size: 12.5px; color: var(--spr-text-soft); margin-top: 2px; }
+.spr-payment-option .spr-po-sub { font-size: 12.5px; color: var(--spr-text-soft); margin-top: var(--sresa-espace-2, 2px); }
 
 /* NANR (29/08) - reprend le style .spr-payment-option (meme famille visuelle : un choix qui se
    presente comme un choix), OK au lieu de bordeaux pour ne pas se confondre avec le mode de
    paiement selectionne juste au-dessus. */
 .spr-nanr-box {
-  display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px; border: 1.5px dashed var(--spr-border);
-  border-radius: 12px; cursor: pointer; margin: 4px 0 16px;
+  display: flex; align-items: flex-start; gap: var(--sresa-espace-10, 10px); padding: var(--sresa-espace-14, 14px) var(--sresa-espace-16, 16px); border: 1.5px dashed var(--spr-border);
+  border-radius: var(--sresa-rayon-12, 12px); cursor: pointer; margin: var(--sresa-espace-4, 4px) 0 var(--sresa-espace-16, 16px);
 }
 .spr-nanr-box.spr-selected { border-style: solid; border-color: var(--spr-ok); background: var(--spr-ok-bg); }
-.spr-nanr-box input { margin-top: 3px; }
+.spr-nanr-box input { margin-top: var(--sresa-espace-3, 3px); }
 .spr-nanr-box .spr-po-title { font-weight: 700; font-size: 14px; }
-.spr-nanr-box .spr-po-sub { font-size: 12.5px; color: var(--spr-text-soft); margin-top: 2px; }
+.spr-nanr-box .spr-po-sub { font-size: 12.5px; color: var(--spr-text-soft); margin-top: var(--sresa-espace-2, 2px); }
 
 /* CODE PROMO (25/09) — étape 2, sous le tarif non remboursable : les deux leviers de prix au même
    endroit. Cadre pointillé de la même famille que .spr-nanr-box / .spr-identify-box (ce n'est pas
    un choix majeur du parcours), champ + bouton sur une ligne comme .spr-identify-row. */
-.spr-code-box { border: 1px dashed var(--spr-border); border-radius: 12px; padding: 14px 16px; margin: 4px 0 16px; }
-.spr-code-title { font-weight: 700; font-size: 13.5px; margin-bottom: 2px; }
-.spr-code-sub { font-size: 12.5px; color: var(--spr-text-soft); margin-bottom: 10px; }
-.spr-code-row { display: flex; align-items: center; gap: 8px; }
+.spr-code-box { border: 1px dashed var(--spr-border); border-radius: var(--sresa-rayon-12, 12px); padding: var(--sresa-espace-14, 14px) var(--sresa-espace-16, 16px); margin: var(--sresa-espace-4, 4px) 0 var(--sresa-espace-16, 16px); }
+.spr-code-title { font-weight: 700; font-size: 13.5px; margin-bottom: var(--sresa-espace-2, 2px); }
+.spr-code-sub { font-size: 12.5px; color: var(--spr-text-soft); margin-bottom: var(--sresa-espace-10, 10px); }
+.spr-code-row { display: flex; align-items: center; gap: var(--sresa-espace-8, 8px); }
 .spr-code-row input {
-  flex: 1; padding: 10px 12px; border: 1px solid var(--spr-border); border-radius: 9px;
-  font-size: 14.5px; font-family: inherit; color: var(--spr-text); background: #fff;
+  flex: 1; padding: var(--sresa-espace-10, 10px) var(--sresa-espace-12, 12px); border: 1px solid var(--spr-border); border-radius: var(--sresa-rayon-9, 9px);
+  font-size: 14.5px; font-family: inherit; color: var(--spr-text); background: var(--sresa-couleur-blanc, #fff);
   text-transform: uppercase;
 }
 .spr-code-row input:focus { outline: none; border-color: var(--spr-rose); }
 .spr-code-btn { flex-shrink: 0; }
 .spr-code-tag {
-  display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 100px;
+  display: inline-flex; align-items: center; padding: var(--sresa-espace-8, 8px) var(--sresa-espace-14, 14px); border-radius: var(--sresa-rayon-pilule, 100px);
   background: var(--spr-ok-bg); color: var(--spr-ok); font-weight: 700; font-size: 13px;
   letter-spacing: .04em;
 }
 /* Les trois verdicts. Même famille que .spr-annonce-remise (une remise n'est pas une action) ;
    le refus emprunte la couleur d'alerte sans devenir un bandeau (il n'arrête pas le parcours :
    « continuez sans code » fait partie du message). */
-.spr-code-msg { font-size: 12.5px; margin-top: 8px; }
+.spr-code-msg { font-size: 12.5px; margin-top: var(--sresa-espace-8, 8px); }
 .spr-code-msg.spr-code-ok { color: var(--spr-ok); font-weight: 600; }
 .spr-code-msg.spr-code-note { color: var(--spr-note); }
 .spr-code-msg.spr-code-refus { color: var(--spr-alert); }
@@ -225,18 +225,18 @@
 .spr-banner.spr-warn { background: var(--spr-warn-bg); color: var(--spr-warn); }
 
 /* Lien « Déjà client ? » — étape 1, au-dessus de la carte de recherche. */
-.spr-already-client { text-align: right; margin-bottom: 10px; font-size: 13px; }
+.spr-already-client { text-align: right; margin-bottom: var(--sresa-espace-10, 10px); font-size: 13px; }
 .spr-already-client a { color: var(--spr-bordeaux); font-weight: 600; text-decoration: none; }
 .spr-already-client a:hover { text-decoration: underline; }
 
-.spr-identify-box { border: 1px dashed var(--spr-border); border-radius: 12px; padding: 16px 18px; margin-bottom: 20px; }
-.spr-identify-box .spr-identify-title { font-weight: 700; font-size: 13.5px; margin-bottom: 4px; }
-.spr-identify-box .spr-identify-sub { font-size: 12.5px; color: var(--spr-text-soft); margin-bottom: 12px; }
-.spr-identify-row { display: flex; gap: 8px; }
+.spr-identify-box { border: 1px dashed var(--spr-border); border-radius: var(--sresa-rayon-12, 12px); padding: var(--sresa-espace-16, 16px) var(--sresa-espace-18, 18px); margin-bottom: var(--sresa-espace-20, 20px); }
+.spr-identify-box .spr-identify-title { font-weight: 700; font-size: 13.5px; margin-bottom: var(--sresa-espace-4, 4px); }
+.spr-identify-box .spr-identify-sub { font-size: 12.5px; color: var(--spr-text-soft); margin-bottom: var(--sresa-espace-12, 12px); }
+.spr-identify-row { display: flex; gap: var(--sresa-espace-8, 8px); }
 .spr-identify-row input { flex: 1; }
 .spr-identified-chip {
-  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 14px; border-radius: 100px;
-  background: var(--spr-ok-bg); color: var(--spr-ok); font-weight: 600; font-size: 13px; margin-bottom: 16px;
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sresa-espace-8, 8px); padding: var(--sresa-espace-8, 8px) var(--sresa-espace-14, 14px); border-radius: var(--sresa-rayon-pilule, 100px);
+  background: var(--spr-ok-bg); color: var(--spr-ok); font-weight: 600; font-size: 13px; margin-bottom: var(--sresa-espace-16, 16px);
 }
 /* Lien « Gérer mes réservations » (31/08, §6) — dans le badge de connexion, à toutes les étapes,
    avec le token (cf. urlEspaceClientAvecToken, tunnel.js). Discret : ce n'est pas ce que le badge
@@ -246,18 +246,18 @@
 
 /* Note « les prix intègrent les remises » (31/08, §2) — étape 1, sous le badge/bandeau de
    connexion. Même famille que .spr-annonce-remise (§25 : une remise n'est pas une action). */
-.spr-note-remises { font-size: 12.5px; color: var(--spr-note); margin: -6px 0 18px; }
+.spr-note-remises { font-size: 12.5px; color: var(--spr-note); margin: -6px 0 var(--sresa-espace-18, 18px); }
 
 /* Horaires particuliers (31/08, §5) — remplace l'imbrication dans .spr-field (qui appliquait par
    accident le style des champs texte aux cases à cocher, cf. tunnel.js::renderHorairesAnticipes).
    Un titre de section normal (pas .spr-field label, donc pas de majuscules) + des cases sur une
    ligne chacune, sans cadre : « ce sont des cases, pas des choix majeurs » (Olivier). */
-.spr-horaires-anticipes { margin-bottom: 16px; }
-.spr-horaires-anticipes-title { font-size: 14px; font-weight: 700; color: var(--spr-text); margin-bottom: 8px; }
-.spr-checkbox-line { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 14px; font-weight: 400; cursor: pointer; }
+.spr-horaires-anticipes { margin-bottom: var(--sresa-espace-16, 16px); }
+.spr-horaires-anticipes-title { font-size: 14px; font-weight: 700; color: var(--spr-text); margin-bottom: var(--sresa-espace-8, 8px); }
+.spr-checkbox-line { display: flex; align-items: center; gap: var(--sresa-espace-8, 8px); padding: var(--sresa-espace-6, 6px) 0; font-size: 14px; font-weight: 400; cursor: pointer; }
 .spr-checkbox-line input { margin: 0; flex-shrink: 0; }
 
-.spr-recap-line { display: flex; justify-content: space-between; padding: 8px 0; font-size: 13.5px; border-bottom: 1px solid var(--spr-border-soft); }
+.spr-recap-line { display: flex; justify-content: space-between; padding: var(--sresa-espace-8, 8px) 0; font-size: 13.5px; border-bottom: 1px solid var(--spr-border-soft); }
 .spr-recap-line:last-child { border-bottom: none; }
 .spr-recap-line span:last-child { font-weight: 600; text-align: right; }
 /* §4 — le TTC (spr-recap-total) reste le montant dominant à cette étape ; le HT (spr-recap-ht-info,
@@ -268,19 +268,19 @@
 .spr-recap-line.spr-recap-ht-info span:last-child { font-weight: 500; color: var(--spr-text-soft); }
 .spr-montant-ht-info { font-weight: 400; opacity: .8; }
 
-.spr-confirm-icon { width: 56px; height: 56px; border-radius: 50%; background: var(--spr-ok-bg); color: var(--spr-ok); display: flex; align-items: center; justify-content: center; font-size: 26px; margin: 0 auto 16px; }
-.spr-confirm-box { text-align: center; padding: 20px 10px; }
+.spr-confirm-icon { width: 56px; height: 56px; border-radius: 50%; background: var(--spr-ok-bg); color: var(--spr-ok); display: flex; align-items: center; justify-content: center; font-size: 26px; margin: 0 auto var(--sresa-espace-16, 16px); }
+.spr-confirm-box { text-align: center; padding: var(--sresa-espace-20, 20px) var(--sresa-espace-10, 10px); }
 
 /* Paiement en ligne (Stripe Payment Element) */
-.spr-stripe-element { min-height: 60px; padding: 16px; border: 1px solid var(--spr-border); border-radius: 12px; margin: 16px 0; background: #fff; }
-.spr-stripe-status { margin-bottom: 4px; }
+.spr-stripe-element { min-height: 60px; padding: var(--sresa-espace-16, 16px); border: 1px solid var(--spr-border); border-radius: var(--sresa-rayon-12, 12px); margin: var(--sresa-espace-16, 16px) 0; background: var(--sresa-couleur-blanc, #fff); }
+.spr-stripe-status { margin-bottom: var(--sresa-espace-4, 4px); }
 .spr-stripe-status .spr-banner { margin-bottom: 0; }
 
 /* (01/09, lot D court — devis multi-dates) — bloc "dates supplementaires" de l'etape 1 et ses
    lignes (Date + Duree + Periode + Retirer). Meme famille visuelle que .spr-identify-box (cadre
    discret en pointilles) : un formulaire optionnel, pas un choix majeur. */
-.spr-multi-dates { border: 1px dashed var(--spr-border); border-radius: 12px; padding: 16px 18px; margin-bottom: 20px; }
-.spr-multi-dates-title { font-weight: 700; font-size: 13.5px; margin-bottom: 12px; }
-.spr-multi-date-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 14px; }
+.spr-multi-dates { border: 1px dashed var(--spr-border); border-radius: var(--sresa-rayon-12, 12px); padding: var(--sresa-espace-16, 16px) var(--sresa-espace-18, 18px); margin-bottom: var(--sresa-espace-20, 20px); }
+.spr-multi-dates-title { font-weight: 700; font-size: 13.5px; margin-bottom: var(--sresa-espace-12, 12px); }
+.spr-multi-date-row { display: flex; flex-wrap: wrap; gap: var(--sresa-espace-10, 10px); align-items: flex-end; margin-bottom: var(--sresa-espace-14, 14px); }
 .spr-multi-date-row .spr-field { margin-bottom: 0; flex: 1 1 130px; min-width: 130px; }
 .spr-multi-date-row .spr-btn { flex-shrink: 0; }

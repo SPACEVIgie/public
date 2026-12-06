@@ -37,6 +37,11 @@ define('SPACE_RESERVATION_OPTION_MAGIC_RETURN_URL', 'space_reservation_magic_ret
 // affiché dans [space_mon_espace]. Vide → le bouton ne s'affiche PAS (pas de destination devinée :
 // une URL fausse enverrait le client sur une page 404, un bouton absent ne casse rien).
 define('SPACE_RESERVATION_OPTION_RESERVATION_URL', 'space_reservation_reservation_url');
+// (B1bis) Adresse de la page de contact du site — destination du lien « Nous contacter » du repli
+// sans JavaScript (Sresa_Rendu::repli_sans_script). Jamais enregistrée → la valeur par défaut ;
+// enregistrée vide → le texte de repli sort sans lien (jamais un lien mort).
+define('SPACE_RESERVATION_OPTION_CONTACT_URL', 'space_reservation_contact_url');
+define('SPACE_RESERVATION_DEFAULT_CONTACT_URL', '/nous-contacter/');
 // (30/08, 1.8.0) Module partagé — [space_mon_espace] charge désormais AUSSI ce script externe,
 // AVANT assets/mon-espace.js (dépendance wp_enqueue_script, cf. space_mon_espace_enqueue_assets
 // ci-dessous). C'est le MÊME fichier que la page autonome S-RESA (portail.s-pace.fr/sresa/
@@ -56,10 +61,56 @@ if (is_admin()) {
 }
 
 /**
+ * Socle de rendu : paramètres communs (attributs de shortcode, paramètres d'adresse) et rendu
+ * serveur de base (bloc de montage, lecture d'une route publique avec cache, repli sans script).
+ */
+require_once __DIR__ . '/includes/class-sresa-parametres.php';
+require_once __DIR__ . '/includes/class-sresa-rendu.php';
+
+// Un <div> de montage ne reste pas dans le <p> ou le <span> où l'éditeur a posé le shortcode :
+// après le rendu des shortcodes (the_content, priorité 11) et sur les modèles du Theme Builder.
+add_filter('the_content', ['Sresa_Rendu', 'deballer'], 12);
+add_filter('et_builder_render_layout', ['Sresa_Rendu', 'deballer'], 999);
+
+/**
  * Réglages : URL de base de l'API S-RESA (le plugin ne stocke aucune donnée client — tout transite
  * directement vers l'API S-RESA côté navigateur), plus les deux URL du parcours espace client
  * (§ « ce qui se passe sur le site reste sur le site », ajout 1.5.0).
+ *
+ * (B1bis) Les trois adresses de PAGES du site (Nous contacter, Réserver, Mon espace) acceptent une
+ * adresse complète (http ou https) ou relative au site (« /reserver/ »). Leur lecture passe par
+ * Sresa_Parametres::url_contact(), url_reserver() et url_mon_espace() — nulle part ailleurs.
+ * Une adresse relative est ENREGISTRÉE telle que saisie ; c'est la lecture qui la complète par
+ * l'adresse du site (home_url), jamais l'enregistrement.
  */
+function space_reservation_sanitize_url_page($valeur, $option, $libelle, $defaut = '') {
+    $url = Sresa_Parametres::nettoyer_url_page($valeur);
+    if ($url !== null) {
+        return $url;
+    }
+    // Saisie qui n'est pas une adresse acceptable : rien n'est deviné, la valeur précédente reste.
+    if (function_exists('add_settings_error')) {
+        add_settings_error($option, $option . '_invalide', esc_html(
+            $libelle . ' : adresse non reconnue, la valeur précédente est conservée. '
+            . 'Saisissez une adresse complète (https://…) ou relative au site (/page/).'
+        ));
+    }
+    $precedente = Sresa_Parametres::nettoyer_url_page(get_option($option, $defaut));
+    return $precedente === null ? '' : $precedente;
+}
+
+function space_reservation_sanitize_contact_url($valeur) {
+    return space_reservation_sanitize_url_page($valeur, SPACE_RESERVATION_OPTION_CONTACT_URL, 'Lien « Nous contacter »', SPACE_RESERVATION_DEFAULT_CONTACT_URL);
+}
+
+function space_reservation_sanitize_reservation_url($valeur) {
+    return space_reservation_sanitize_url_page($valeur, SPACE_RESERVATION_OPTION_RESERVATION_URL, 'URL de la page de réservation');
+}
+
+function space_reservation_sanitize_espace_client_url($valeur) {
+    return space_reservation_sanitize_url_page($valeur, SPACE_RESERVATION_OPTION_ESPACE_CLIENT_URL, "URL de l'espace client");
+}
+
 function space_reservation_register_settings() {
     register_setting('space_reservation', SPACE_RESERVATION_OPTION_API_URL, [
         'type' => 'string',
@@ -73,7 +124,7 @@ function space_reservation_register_settings() {
     ]);
     register_setting('space_reservation', SPACE_RESERVATION_OPTION_ESPACE_CLIENT_URL, [
         'type' => 'string',
-        'sanitize_callback' => 'esc_url_raw',
+        'sanitize_callback' => 'space_reservation_sanitize_espace_client_url',
         'default' => '',
     ]);
     register_setting('space_reservation', SPACE_RESERVATION_OPTION_MAGIC_RETURN_URL, [
@@ -83,8 +134,13 @@ function space_reservation_register_settings() {
     ]);
     register_setting('space_reservation', SPACE_RESERVATION_OPTION_RESERVATION_URL, [
         'type' => 'string',
-        'sanitize_callback' => 'esc_url_raw',
+        'sanitize_callback' => 'space_reservation_sanitize_reservation_url',
         'default' => '',
+    ]);
+    register_setting('space_reservation', SPACE_RESERVATION_OPTION_CONTACT_URL, [
+        'type' => 'string',
+        'sanitize_callback' => 'space_reservation_sanitize_contact_url',
+        'default' => SPACE_RESERVATION_DEFAULT_CONTACT_URL,
     ]);
     register_setting('space_reservation', SPACE_RESERVATION_OPTION_ESPACE_CLIENT_CORE_URL, [
         'type' => 'string',
@@ -187,16 +243,17 @@ function space_reservation_render_settings_page() {
                     </td>
                 </tr>
                 <tr>
-                    <th scope="row"><label for="space_reservation_espace_client_url">URL de l'espace client</label></th>
+                    <th scope="row"><label for="space_reservation_espace_client_url">URL de l'espace client (page « Mon espace »)</label></th>
                     <td>
-                        <input type="url" id="space_reservation_espace_client_url" name="<?php echo esc_attr(SPACE_RESERVATION_OPTION_ESPACE_CLIENT_URL); ?>"
+                        <input type="text" id="space_reservation_espace_client_url" name="<?php echo esc_attr(SPACE_RESERVATION_OPTION_ESPACE_CLIENT_URL); ?>"
                                value="<?php echo esc_attr(get_option(SPACE_RESERVATION_OPTION_ESPACE_CLIENT_URL, '')); ?>"
                                class="regular-text" placeholder="https://s-pace.fr/mon-espace/">
                         <p class="description">L'URL de la page qui porte le shortcode <code>[space_mon_espace]</code> — c'est là que mène
                         le lien « Déjà client ? Retrouvez vos réservations » affiché à l'étape 1 du tunnel <code>[space_reservation]</code>.
                         <strong>Si ce champ est vide, ce lien renvoie vers l'espace client S-RESA historique, sur un autre domaine
                         (<code><?php echo esc_html(SPACE_RESERVATION_ESPACE_CLIENT_URL); ?></code>)</strong> — le client quitte alors le site,
-                        comportement identique à avant ce réglage. Renseignez-le dès que la page « Mon espace » existe.</p>
+                        comportement identique à avant ce réglage. Renseignez-le dès que la page « Mon espace » existe.
+                        Adresse complète (<code>https://…</code>) ou relative au site (<code>/mon-espace/</code>).</p>
                     </td>
                 </tr>
                 <tr>
@@ -214,14 +271,28 @@ function space_reservation_render_settings_page() {
                 <tr>
                     <th scope="row"><label for="space_reservation_reservation_url">URL de la page de réservation</label></th>
                     <td>
-                        <input type="url" id="space_reservation_reservation_url" name="<?php echo esc_attr(SPACE_RESERVATION_OPTION_RESERVATION_URL); ?>"
+                        <input type="text" id="space_reservation_reservation_url" name="<?php echo esc_attr(SPACE_RESERVATION_OPTION_RESERVATION_URL); ?>"
                                value="<?php echo esc_attr(get_option(SPACE_RESERVATION_OPTION_RESERVATION_URL, '')); ?>"
                                class="regular-text" placeholder="https://s-pace.fr/reserver/">
                         <p class="description">L'URL de la page qui porte le shortcode <code>[space_reservation]</code> — c'est là que mène
                         le bouton « Nouvelle réservation » affiché dans <code>[space_mon_espace]</code>, le client y arrive
                         toujours identifié (pas besoin de redonner son email). <strong>Si ce champ est vide, le bouton ne
                         s'affiche pas</strong> (plutôt qu'une destination devinée, potentiellement fausse). Renseignez-le dès
-                        que la page « Réserver » du site existe.</p>
+                        que la page « Réserver » du site existe.
+                        Adresse complète (<code>https://…</code>) ou relative au site (<code>/reserver/</code>).</p>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row"><label for="space_reservation_contact_url">Lien « Nous contacter »</label></th>
+                    <td>
+                        <input type="text" id="space_reservation_contact_url" name="<?php echo esc_attr(SPACE_RESERVATION_OPTION_CONTACT_URL); ?>"
+                               value="<?php echo esc_attr(get_option(SPACE_RESERVATION_OPTION_CONTACT_URL, SPACE_RESERVATION_DEFAULT_CONTACT_URL)); ?>"
+                               class="regular-text" placeholder="<?php echo esc_attr(SPACE_RESERVATION_DEFAULT_CONTACT_URL); ?>">
+                        <p class="description">L'adresse de la page de contact du site — c'est là que mène le lien
+                        « Nous contacter » affiché à la place d'un module de réservation quand le navigateur du visiteur
+                        n'exécute pas JavaScript. Adresse complète (<code>https://…</code>) ou relative au site
+                        (<code><?php echo esc_html(SPACE_RESERVATION_DEFAULT_CONTACT_URL); ?></code>).
+                        <strong>Si ce champ est vide, le texte s'affiche sans lien.</strong></p>
                     </td>
                 </tr>
                 <tr>
@@ -316,17 +387,18 @@ function space_reservation_config_commune() {
 }
 
 /**
- * Enqueue conditionnel : uniquement sur les pages/articles qui contiennent réellement le
- * shortcode, pour ne pas alourdir le reste du site.
+ * Chargement à l'exécution du shortcode : script, style et configuration ne sont mis en file
+ * qu'au RENDU d'un shortcode (appel depuis space_reservation_shortcode), une seule fois par page,
+ * que le shortcode soit dans le contenu ou dans un modèle du Theme Builder. Une page sans
+ * shortcode ne charge rien. Rendu après l'en-tête : WordPress imprime alors le style et le script
+ * en pied de page. Même patron pour les deux autres shortcodes ci-dessous.
  */
 function space_reservation_enqueue_assets() {
-    if (!is_singular()) {
+    static $fait = false;
+    if ($fait) {
         return;
     }
-    global $post;
-    if (!$post || !has_shortcode($post->post_content, 'space_reservation')) {
-        return;
-    }
+    $fait = true;
 
     wp_enqueue_style(
         'space-reservation',
@@ -344,18 +416,18 @@ function space_reservation_enqueue_assets() {
     $cfg = space_reservation_config_commune();
     // (1.5.0) espaceClientUrl : où mène « Déjà client ? » — cf. réglage ci-dessus. Vide → tunnel.js
     // retombe sur SPACE_RESERVATION_ESPACE_CLIENT_URL (espace client historique).
-    $espaceClientUrl = trim((string) get_option(SPACE_RESERVATION_OPTION_ESPACE_CLIENT_URL, ''));
+    $espaceClientUrl = Sresa_Parametres::url_mon_espace();
     $cfg['espaceClientUrl'] = $espaceClientUrl !== '' ? $espaceClientUrl : SPACE_RESERVATION_ESPACE_CLIENT_URL;
     wp_localize_script('space-reservation', 'SpaceReservationConfig', $cfg);
 }
-add_action('wp_enqueue_scripts', 'space_reservation_enqueue_assets');
 
 /**
  * Shortcode [space_reservation] — un simple point d'ancrage, toute la logique vit dans
  * assets/tunnel.js (aucun rendu PHP du contenu du tunnel, pour rester indépendant du thème).
  */
-function space_reservation_shortcode() {
-    return '<div id="space-reservation-app" class="spr-app"><div class="spr-loading">Chargement du calendrier de réservation…</div></div>';
+function space_reservation_shortcode($atts = []) {
+    space_reservation_enqueue_assets();
+    return Sresa_Rendu::bloc_montage('tunnel', Sresa_Parametres::attributs($atts, [], 'space_reservation'));
 }
 add_shortcode('space_reservation', 'space_reservation_shortcode');
 
@@ -379,13 +451,11 @@ add_shortcode('space_reservation', 'space_reservation_shortcode');
  * (même paramètre que le tunnel), résolu par resoudreCompte() côté serveur (middleware/clientAuth.js).
  */
 function space_mon_espace_enqueue_assets() {
-    if (!is_singular()) {
+    static $fait = false;
+    if ($fait) {
         return;
     }
-    global $post;
-    if (!$post || !has_shortcode($post->post_content, 'space_mon_espace')) {
-        return;
-    }
+    $fait = true;
     wp_enqueue_style(
         'space-mon-espace',
         plugins_url('assets/mon-espace.css', __FILE__),
@@ -423,14 +493,14 @@ function space_mon_espace_enqueue_assets() {
     $cfg['magicReturnUrl'] = $magicReturnUrl !== '' ? $magicReturnUrl : '';
     // (1.6.0) reservationUrl : destination du bouton « Nouvelle réservation ». Vide → mon-espace.js
     // n'affiche pas le bouton (cf. réglage ci-dessus, pas de destination devinée).
-    $reservationUrl = trim((string) get_option(SPACE_RESERVATION_OPTION_RESERVATION_URL, ''));
+    $reservationUrl = Sresa_Parametres::url_reserver();
     $cfg['reservationUrl'] = $reservationUrl !== '' ? $reservationUrl : '';
     wp_localize_script('space-mon-espace', 'SpaceMonEspaceConfig', $cfg);
 }
-add_action('wp_enqueue_scripts', 'space_mon_espace_enqueue_assets');
 
-function space_mon_espace_shortcode() {
-    return '<div id="space-mon-espace-app" class="spme-app"><div class="spme-loading">Chargement…</div></div>';
+function space_mon_espace_shortcode($atts = []) {
+    space_mon_espace_enqueue_assets();
+    return Sresa_Rendu::bloc_montage('mon_espace', Sresa_Parametres::attributs($atts, [], 'space_mon_espace'));
 }
 add_shortcode('space_mon_espace', 'space_mon_espace_shortcode');
 
@@ -456,13 +526,11 @@ add_shortcode('space_mon_espace', 'space_mon_espace_shortcode');
  * un appel par mois affiché) plutôt que de faire défiler jour par jour.
  */
 function space_disponibilite_enqueue_assets() {
-    if (!is_singular()) {
+    static $fait = false;
+    if ($fait) {
         return;
     }
-    global $post;
-    if (!$post || !has_shortcode($post->post_content, 'space_disponibilite')) {
-        return;
-    }
+    $fait = true;
     wp_enqueue_style(
         'space-disponibilite',
         plugins_url('assets/disponibilite.css', __FILE__),
@@ -480,14 +548,15 @@ function space_disponibilite_enqueue_assets() {
     // (25/08) reservationUrl : repli du bouton « Réserver » quand le shortcode ne porte pas
     // l'attribut `tunnel` — même réglage, même repli « vide → pas de bouton » que
     // space_mon_espace_enqueue_assets() ci-dessus (aucune destination devinée).
-    $reservationUrl = trim((string) get_option(SPACE_RESERVATION_OPTION_RESERVATION_URL, ''));
+    $reservationUrl = Sresa_Parametres::url_reserver();
     $cfg['reservationUrl'] = $reservationUrl !== '' ? $reservationUrl : '';
     wp_localize_script('space-disponibilite', 'SpaceDispoConfig', $cfg);
 }
-add_action('wp_enqueue_scripts', 'space_disponibilite_enqueue_assets');
 
 function space_disponibilite_shortcode($atts) {
-    $atts = shortcode_atts(['salle' => '', 'tunnel' => ''], $atts, 'space_disponibilite');
+    $atts = Sresa_Parametres::attributs($atts, ['salle' => '', 'tunnel' => ''], 'space_disponibilite');
+    // Le style sert aussi le message d'erreur ci-dessous : chargé dans les deux cas, comme avant.
+    space_disponibilite_enqueue_assets();
     if (trim($atts['salle']) === '') {
         // Erreur visible SEULEMENT à l'édition (pas de salle = shortcode mal posé) — jamais un
         // widget silencieusement vide en production sans que personne ne comprenne pourquoi.
@@ -495,11 +564,11 @@ function space_disponibilite_shortcode($atts) {
         // (qui initialise CHAQUE .spd-app — il n'y a ici ni salle ni requête à faire).
         return '<div class="spd-erreur-config">[space_disponibilite] : l\'attribut <code>salle</code> est obligatoire (ex. <code>[space_disponibilite salle="PE03"]</code>).</div>';
     }
-    $salle = esc_attr($atts['salle']);
-    $tunnel = esc_url($atts['tunnel']);
     // class (pas id) : le shortcode peut apparaître plusieurs fois sur une même page (plusieurs
     // salles) — assets/disponibilite.js initialise CHAQUE occurrence indépendamment.
-    return '<div class="spd-app" data-salle="' . $salle . '" data-tunnel="' . $tunnel . '">'
-        . '<div class="spd-loading">Chargement…</div></div>';
+    return Sresa_Rendu::bloc_montage('disponibilite', $atts, [
+        'salle' => esc_attr($atts['salle']),
+        'tunnel' => esc_url($atts['tunnel']),
+    ]);
 }
 add_shortcode('space_disponibilite', 'space_disponibilite_shortcode');
