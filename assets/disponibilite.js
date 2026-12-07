@@ -16,6 +16,13 @@
   var LIBELLES_UNITE = { journee: 'Journée complète', demi_journee: 'Demi-journée', heure: 'Heures précises' };
   var TOUTES_UNITES = ['journee', 'demi_journee', 'heure'];
 
+  // (C1d) Titre du bloc de résultat (la feuille de style l'affiche en capitales). TITRE_PROCHAINE tant
+  // que la date affichée est celle que le widget a TROUVÉE ; TITRE_DATE_CHOISIE quand c'est le visiteur
+  // qui l'a CHOISIE au calendrier — c'est l'origine de la date qui compte, pas sa valeur.
+  // TITRE_DATE_CHOISIE est PROVISOIRE (« Disponible le » est envisagé) : c'est le SEUL endroit à changer.
+  var TITRE_PROCHAINE = 'Prochaine disponibilité';
+  var TITRE_DATE_CHOISIE = 'Date choisie';
+
   function api(path, opts) {
     opts = opts || {};
     var headers = { 'Content-Type': 'application/json' };
@@ -103,6 +110,9 @@
       // pas encore ce que la salle accepte : le sélecteur affiche provisoirement les 3 durées.
       corrige: false, // garde anti-boucle du repli 422 (cf. chercher())
       vue: 'resultat', // 'resultat' | 'calendrier'
+      // (C1d) Le jour que le visiteur a choisi au calendrier pour la recherche en cours ; null quand
+      // la recherche n'est pas née d'un choix (premier affichage, changement de durée ou d'horaires).
+      dateChoisie: null,
       calMois: null, calMoisMin: null, calLoading: false, calError: null, calCache: {},
     };
 
@@ -150,15 +160,21 @@
       } else if (state.resultat && state.resultat.date) {
         var r = state.resultat;
         var reserverHref = tunnelUrl ? construireLienTunnel(tunnelUrl, r) : null;
+        // (C1d) TITRE_DATE_CHOISIE seulement si la date AFFICHÉE est bien celle que le visiteur a choisie.
+        // Si elle n'a plus de créneau, le serveur rend la date libre suivante : c'est alors une date
+        // trouvée, pas choisie, et le titre reste TITRE_PROCHAINE.
+        var titre = (state.dateChoisie && r.date === state.dateChoisie) ? TITRE_DATE_CHOISIE : TITRE_PROCHAINE;
         resultHtml = h(['<div class="spd-result">',
-          '<div class="spd-result-label">Prochaine disponibilité</div>',
+          '<div class="spd-result-label">', esc(titre), '</div>',
           '<div class="spd-result-date">', esc(formatDateFr(r.date)), '</div>',
           tarifHtml(r.tarif),
           '<div class="spd-actions">',
           reserverHref
             ? h(['<a class="spd-btn spd-primary" href="', esc(reserverHref), '">Réserver cette date</a>'])
             : '<span class="spd-hint">Réservation : voir la page de réservation du site.</span>',
-          '<button type="button" class="spd-btn spd-ghost spd-btn-autre">Voir un calendrier →</button>',
+          // (C1d) Une date est affichée : le lien propose d'en « choisir une autre ». Sans date trouvée
+          // (branche suivante), il n'y a rien à remplacer : le lien y garde « Voir un calendrier ».
+          '<button type="button" class="spd-btn spd-ghost spd-btn-autre">Choisir une autre date →</button>',
           '</div></div>']);
       } else if (state.resultat) {
         resultHtml = h(['<div class="spd-banner spd-info">', esc(state.resultat.message || 'Aucune disponibilité trouvée pour le moment.'), '</div>',
@@ -200,7 +216,9 @@
       }
     }
 
-    function chercher(apres) {
+    // apres : ne chercher qu'après ce jour (absent = à partir d'aujourd'hui). choisie (C1d) : le jour
+    // que le visiteur vient de choisir au calendrier, quand c'est lui qui déclenche la recherche.
+    function chercher(apres, choisie) {
       if (!salle) {
         state.loading = false;
         state.error = 'Salle non configurée (attribut "salle" manquant sur le shortcode).';
@@ -220,6 +238,7 @@
       }
       state.loading = true;
       state.error = null;
+      state.dateChoisie = choisie || null; // (C1d) toute autre recherche rend la main au widget
       render();
 
       var qs = '?espace=' + encodeURIComponent(salle) + '&unite=' + encodeURIComponent(state.unite);
@@ -242,7 +261,7 @@
           state.corrige = true;
           state.unitesAutorisees = err.payload.unites_autorisees;
           state.unite = state.unitesAutorisees[0] || 'journee';
-          chercher(apres);
+          chercher(apres, choisie);
           return;
         }
         state.loading = false;
@@ -355,7 +374,7 @@
           // Ré-appelle /prochaine-disponibilite juste avant la date choisie : elle est déjà connue
           // libre (le calendrier vient de le dire), on RETROUVE son détail complet (tarif, bornes)
           // via le MÊME endpoint plutôt que d'improviser un second calcul côté widget (§4.3).
-          chercher(isoMoinsJoursUTC(dateIso, 1));
+          chercher(isoMoinsJoursUTC(dateIso, 1), dateIso);
         };
       });
     }
