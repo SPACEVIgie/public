@@ -1,0 +1,16 @@
+/* S-PACE Réservation — [space_etat_disponibilite] et [space_lien_disponibles] (lot C1b).
+   Classes préfixées sresa-. Couleurs, espacements et rayons : UNIQUEMENT par les propriétés
+   --sresa-* que les trois autres feuilles nomment déjà, sans valeur de repli — aucune couleur ni
+   mesure n'est écrite ici. Tant que le site ne définit pas ces propriétés, l'état sort en texte nu,
+   à la couleur du texte qui l'entoure : c'est voulu (la mise en forme appartient au modèle). */
+.sresa-etat {
+  display: inline-block;
+  padding: var(--sresa-espace-4) var(--sresa-espace-10);
+  border-radius: var(--sresa-rayon-pilule);
+  font-weight: 600;
+  line-height: 1.3;
+}
+.sresa-etat--libre { color: var(--sresa-couleur-ok); background: var(--sresa-couleur-ok-bg); }
+.sresa-etat--bientot { color: var(--sresa-couleur-warn); background: var(--sresa-couleur-warn-bg); }
+.sresa-lien-disponibles { color: var(--sresa-couleur-bordeaux); }
+.sresa-lien-disponibles:hover, .sresa-lien-disponibles:focus { color: var(--sresa-couleur-bordeaux-hover); }

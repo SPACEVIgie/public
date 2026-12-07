@@ -6,7 +6,8 @@
  *     spr_heure_debut, spr_heure_fin, spr_capacite) ;
  *   - les trois adresses de pages du site réglées dans Réglages → S-PACE Réservation :
  *     url_contact(), url_reserver(), url_mon_espace(). Une adresse relative (« /reserver/ ») est
- *     enregistrée telle que saisie et complétée par l'adresse du site (home_url) à la lecture.
+ *     enregistrée telle que saisie et complétée par l'adresse du site (home_url) à la lecture ;
+ *   - (C1b) une quatrième, sur le même modèle : url_bureaux_disponibles().
  *
  * Le tunnel (assets/tunnel.js) lit TOUJOURS ces paramètres d'adresse lui-même, comme avant : cette
  * classe ne les réécrit pas, ne les retire pas de l'adresse et n'en sort RIEN dans la page. Elle
@@ -188,5 +189,14 @@ class Sresa_Parametres {
      */
     public static function url_mon_espace() {
         return self::sortie_url_page(self::option_url_page(SPACE_RESERVATION_OPTION_ESPACE_CLIENT_URL));
+    }
+
+    /**
+     * (C1b) Adresse de la page « Voir les bureaux disponibles » : le réglage du même nom ; '' s'il
+     * n'est pas renseigné (pas de lien — aucune destination devinée). Relative → complétée par
+     * l'adresse du site à la lecture, comme les trois autres.
+     */
+    public static function url_bureaux_disponibles() {
+        return self::sortie_url_page(self::option_url_page(SPACE_RESERVATION_OPTION_DISPONIBLES_URL));
     }
 }

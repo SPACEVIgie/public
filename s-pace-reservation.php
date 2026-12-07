@@ -42,6 +42,9 @@ define('SPACE_RESERVATION_OPTION_RESERVATION_URL', 'space_reservation_reservatio
 // enregistrée vide → le texte de repli sort sans lien (jamais un lien mort).
 define('SPACE_RESERVATION_OPTION_CONTACT_URL', 'space_reservation_contact_url');
 define('SPACE_RESERVATION_DEFAULT_CONTACT_URL', '/nous-contacter/');
+// (C1b) Adresse de la page qui liste les bureaux disponibles — destination du lien « Voir les
+// bureaux disponibles » ([space_lien_disponibles]). Vide par défaut → le lien ne s'affiche pas.
+define('SPACE_RESERVATION_OPTION_DISPONIBLES_URL', 'space_reservation_disponibles_url');
 // (30/08, 1.8.0) Module partagé — [space_mon_espace] charge désormais AUSSI ce script externe,
 // AVANT assets/mon-espace.js (dépendance wp_enqueue_script, cf. space_mon_espace_enqueue_assets
 // ci-dessous). C'est le MÊME fichier que la page autonome S-RESA (portail.s-pace.fr/sresa/
@@ -67,6 +70,28 @@ if (is_admin()) {
 require_once __DIR__ . '/includes/class-sresa-parametres.php';
 require_once __DIR__ . '/includes/class-sresa-rendu.php';
 
+/**
+ * (C1a) Synchronisation Vigie → fiches : logique pure, branchement WordPress / ACF, administration.
+ * Aucune écriture automatique : un bouton manuel (Réglages → S-PACE Synchronisation Vigie) ; la
+ * tâche quotidienne ne fait que COMPTER les fiches en écart. La clé d'API reste côté serveur.
+ */
+require_once __DIR__ . '/includes/class-sresa-synchro.php';
+require_once __DIR__ . '/includes/class-sresa-synchro-wp.php';
+require_once __DIR__ . '/includes/class-sresa-synchro-admin.php';
+Sresa_Synchro_WP::brancher();
+if (is_admin()) {
+    Sresa_Synchro_Admin::brancher();
+}
+register_deactivation_hook(__FILE__, ['Sresa_Synchro_WP', 'deplanifier']);
+
+/**
+ * (C1b) État de disponibilité sur les fiches : [space_etat_disponibilite] et [space_lien_disponibles].
+ * Rendu serveur, sans script : ils lisent le champ « sresa_disponibilite » que la synchronisation
+ * ci-dessus a écrit sur la fiche. Aucun appel à l'API au rendu d'une page.
+ */
+require_once __DIR__ . '/includes/class-sresa-disponibilite.php';
+Sresa_Disponibilite::brancher();
+
 // Un <div> de montage ne reste pas dans le <p> ou le <span> où l'éditeur a posé le shortcode :
 // après le rendu des shortcodes (the_content, priorité 11) et sur les modèles du Theme Builder.
 add_filter('the_content', ['Sresa_Rendu', 'deballer'], 12);
@@ -82,6 +107,8 @@ add_filter('et_builder_render_layout', ['Sresa_Rendu', 'deballer'], 999);
  * Sresa_Parametres::url_contact(), url_reserver() et url_mon_espace() — nulle part ailleurs.
  * Une adresse relative est ENREGISTRÉE telle que saisie ; c'est la lecture qui la complète par
  * l'adresse du site (home_url), jamais l'enregistrement.
+ * (C1b) Une quatrième adresse suit exactement ce modèle : « Voir les bureaux disponibles »
+ * (Sresa_Parametres::url_bureaux_disponibles()), vide par défaut.
  */
 function space_reservation_sanitize_url_page($valeur, $option, $libelle, $defaut = '') {
     $url = Sresa_Parametres::nettoyer_url_page($valeur);
@@ -109,6 +136,10 @@ function space_reservation_sanitize_reservation_url($valeur) {
 
 function space_reservation_sanitize_espace_client_url($valeur) {
     return space_reservation_sanitize_url_page($valeur, SPACE_RESERVATION_OPTION_ESPACE_CLIENT_URL, "URL de l'espace client");
+}
+
+function space_reservation_sanitize_disponibles_url($valeur) {
+    return space_reservation_sanitize_url_page($valeur, SPACE_RESERVATION_OPTION_DISPONIBLES_URL, 'Lien « Voir les bureaux disponibles »');
 }
 
 function space_reservation_register_settings() {
@@ -141,6 +172,11 @@ function space_reservation_register_settings() {
         'type' => 'string',
         'sanitize_callback' => 'space_reservation_sanitize_contact_url',
         'default' => SPACE_RESERVATION_DEFAULT_CONTACT_URL,
+    ]);
+    register_setting('space_reservation', SPACE_RESERVATION_OPTION_DISPONIBLES_URL, [
+        'type' => 'string',
+        'sanitize_callback' => 'space_reservation_sanitize_disponibles_url',
+        'default' => '',
     ]);
     register_setting('space_reservation', SPACE_RESERVATION_OPTION_ESPACE_CLIENT_CORE_URL, [
         'type' => 'string',
@@ -208,6 +244,14 @@ function space_reservation_liste_shortcodes() {
         [
             'shortcode' => '[space_disponibilite salle="CODE" tunnel="https://…/reserver/"]',
             'role' => "Sur la page d'une salle : le visiteur choisit une durée parmi celles que la salle accepte, la prochaine date libre s'affiche en HT et TTC, avec un calendrier (« Voir un calendrier ») et un bouton « Réserver » vers le tunnel préempli — l'attribut tunnel est facultatif si « URL de la page de réservation » est renseignée ci-dessous.",
+        ],
+        [
+            'shortcode' => '[space_etat_disponibilite]',
+            'role' => "Sur la fiche d'un espace : affiche « Disponible » ou « Bientôt disponible » d'après la dernière synchronisation Vigie appliquée, et rien du tout dans les autres cas. Ni date, ni prix, ni bouton. L'attribut id (facultatif) désigne une autre fiche par son numéro.",
+        ],
+        [
+            'shortcode' => '[space_lien_disponibles quand="non-libre"]',
+            'role' => "Le lien « Voir les bureaux disponibles », vers l'adresse réglée ci-dessous. quand=\"non-libre\" (par défaut) : seulement si l'espace de la fiche n'est pas disponible ; quand=\"toujours\" : dans tous les cas. Rien ne s'affiche tant que l'adresse n'est pas renseignée.",
         ],
     ];
 }
@@ -293,6 +337,18 @@ function space_reservation_render_settings_page() {
                         n'exécute pas JavaScript. Adresse complète (<code>https://…</code>) ou relative au site
                         (<code><?php echo esc_html(SPACE_RESERVATION_DEFAULT_CONTACT_URL); ?></code>).
                         <strong>Si ce champ est vide, le texte s'affiche sans lien.</strong></p>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row"><label for="space_reservation_disponibles_url">Lien « Voir les bureaux disponibles »</label></th>
+                    <td>
+                        <input type="text" id="space_reservation_disponibles_url" name="<?php echo esc_attr(SPACE_RESERVATION_OPTION_DISPONIBLES_URL); ?>"
+                               value="<?php echo esc_attr(get_option(SPACE_RESERVATION_OPTION_DISPONIBLES_URL, '')); ?>"
+                               class="regular-text" placeholder="/bureaux-disponibles/">
+                        <p class="description">L'adresse de la page qui liste les bureaux disponibles — c'est là que mène le lien
+                        « Voir les bureaux disponibles » rendu par <code>[space_lien_disponibles]</code>.
+                        Adresse complète (<code>https://…</code>) ou relative au site (<code>/bureaux-disponibles/</code>).
+                        <strong>Si ce champ est vide, le lien ne s'affiche pas.</strong></p>
                     </td>
                 </tr>
                 <tr>
@@ -568,7 +624,10 @@ function space_disponibilite_shortcode($atts) {
     // salles) — assets/disponibilite.js initialise CHAQUE occurrence indépendamment.
     return Sresa_Rendu::bloc_montage('disponibilite', $atts, [
         'salle' => esc_attr($atts['salle']),
-        'tunnel' => esc_url($atts['tunnel']),
+        // (C1a) L'attribut « tunnel » passe par Sresa_Parametres::url_reserver() : relatif → complété
+        // par l'adresse du site ; absent ou mal formé → le réglage « URL de la page de réservation » ;
+        // ni l'un ni l'autre → vide (pas de bouton, comme avant).
+        'tunnel' => esc_url(Sresa_Parametres::url_reserver($atts['tunnel'])),
     ]);
 }
 add_shortcode('space_disponibilite', 'space_disponibilite_shortcode');
