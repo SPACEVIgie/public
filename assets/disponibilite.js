@@ -85,12 +85,67 @@
   // 25/08). Le TTC reste néanmoins toujours visible — jamais masqué.
   function tarifHtml(tarif) {
     if (!tarif || tarif.erreur || tarif.tarif_ttc == null) return '';
-    var ttc = Number(tarif.tarif_ttc).toFixed(2) + ' € TTC';
-    var ht = tarif.tarif_ht_net != null ? Number(tarif.tarif_ht_net).toFixed(2) + ' € HT' : null;
+    var ttc = montantFr(tarif.tarif_ttc, 'TTC');
+    if (ttc === null) return ''; // TTC illisible : aucun tarif, jamais « NaN »
+    var ht = tarif.tarif_ht_net != null ? montantFr(tarif.tarif_ht_net, 'HT') : null;
     return h(['<div class="spd-result-tarif">',
-      ht ? h(['<span class="spd-tarif-ht">', ht, '</span>']) : '',
-      '<span class="spd-tarif-ttc">', ttc, '</span>',
+      ht ? h(['<span class="spd-tarif-ht">', esc(ht), '</span>']) : '',
+      '<span class="spd-tarif-ttc">', esc(ttc), '</span>',
       '</div>']);
+  }
+
+  // (C1d) Montants du bloc au format français, À L'AFFICHAGE seulement — les règles de [space_valeur]
+  // (includes/class-sresa-valeur.php, Sresa_Valeur : lire, nombre, plus_un, milliers), reprises telles
+  // quelles : virgule décimale, espace insécable pour les milliers et avant l'unité, aucune décimale si
+  // le montant est rond, deux sinon, arrondi au plus proche (le demi vers le haut) fait sur les CHIFFRES.
+  // Format FIXE : il ne dépend pas de la langue du navigateur. Rien n'est envoyé ni enregistré ainsi.
+  var INSECABLE = '\u00A0';
+
+  // Un montant servi par l'API → [partie entière, partie décimale], ou null s'il est illisible (texte,
+  // vide, virgule, signe, exposant…) : une valeur illisible n'est PAS un zéro. Un nombre est d'abord
+  // écrit avec six décimales, ce qui efface le bruit de calcul (96.00000000000001 → « 96.000000 »).
+  function lireMontant(valeur) {
+    var brut;
+    if (typeof valeur === 'number') {
+      if (!isFinite(valeur) || valeur < 0 || valeur >= 1e12) return null;
+      brut = valeur.toFixed(6);
+    } else if (typeof valeur === 'string') {
+      brut = valeur;
+    } else {
+      return null;
+    }
+    var m = /^([0-9]{1,12})(?:\.([0-9]{1,6}))?$/.exec(brut);
+    if (!m) return null;
+    var entier = m[1].replace(/^0+/, '');
+    return [entier === '' ? '0' : entier, m[2] || ''];
+  }
+
+  // Ajoute 1 à une suite de chiffres (retenue comprise : « 999 » → « 1000 »).
+  function plusUn(chiffres) {
+    var t = chiffres.split('');
+    for (var i = t.length - 1; i >= 0; i--) {
+      if (t[i] !== '9') { t[i] = String(Number(t[i]) + 1); return t.join(''); }
+      t[i] = '0';
+    }
+    return '1' + t.join('');
+  }
+
+  // « 1250 », « 5 » → « 1 250,50 » ; « 80 », « 00 » → « 80 ».
+  function nombreFr(entier, fraction) {
+    var n = fraction.replace(/0+$/, '') === '' ? 0 : 2;
+    while (fraction.length < n + 1) fraction += '0';
+    var chiffres = entier + fraction.slice(0, n);
+    if (fraction.charAt(n) >= '5') chiffres = plusUn(chiffres);
+    var ent = n > 0 ? chiffres.slice(0, -n) : chiffres;
+    var groupes = [];
+    for (var fin = ent.length; fin > 0; fin -= 3) groupes.unshift(ent.slice(Math.max(0, fin - 3), fin));
+    return groupes.join(INSECABLE) + (n > 0 ? ',' + chiffres.slice(-n) : '');
+  }
+
+  // « 80 € HT », « 12,50 € HT », « 1 250,50 € TTC » — ou null si le montant est illisible.
+  function montantFr(valeur, unite) {
+    var lu = lireMontant(valeur);
+    return lu ? nombreFr(lu[0], lu[1]) + INSECABLE + '€' + INSECABLE + unite : null;
   }
 
   function initWidget(root) {

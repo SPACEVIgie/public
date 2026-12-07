@@ -100,6 +100,15 @@ Sresa_Disponibilite::brancher();
 require_once __DIR__ . '/includes/class-sresa-valeur.php';
 Sresa_Valeur::brancher();
 
+/**
+ * (C1e) Nombres des fiches au format français SANS shortcode : sur une page publique, la lecture
+ * d'un champ numérique « sresa_… » (liste fermée de Sresa_Valeur) rend « 12,50 » au lieu de
+ * « 12.5 » — les modules du site n'ont rien à changer. La valeur enregistrée garde son point ;
+ * l'administration, la synchronisation, REST, les tâches planifiées et WP-CLI la lisent telle quelle.
+ */
+require_once __DIR__ . '/includes/class-sresa-affichage.php';
+Sresa_Affichage::brancher();
+
 // Un <div> de montage ne reste pas dans le <p> ou le <span> où l'éditeur a posé le shortcode :
 // après le rendu des shortcodes (the_content, priorité 11) et sur les modèles du Theme Builder.
 add_filter('the_content', ['Sresa_Rendu', 'deballer'], 12);
@@ -190,6 +199,12 @@ function space_reservation_register_settings() {
         'type' => 'string',
         'sanitize_callback' => 'esc_url_raw',
         'default' => SPACE_RESERVATION_DEFAULT_ESPACE_CLIENT_CORE_URL,
+    ]);
+    // (C1e) « Afficher les nombres au format français » : « 1 » ou « 0 », activé par défaut.
+    register_setting('space_reservation', Sresa_Affichage::OPTION, [
+        'type' => 'string',
+        'sanitize_callback' => ['Sresa_Affichage', 'nettoyer_reglage'],
+        'default' => '1',
     ]);
 }
 add_action('admin_init', 'space_reservation_register_settings');
@@ -374,6 +389,15 @@ function space_reservation_render_settings_page() {
                         S-RESA historique (même fichier). Ne rien changer sauf indication de S-PACE. Si ce script est indisponible,
                         <code>[space_mon_espace]</code> continue de fonctionner (liste, détail, annulation) — seuls ces deux gestes
                         sont alors masqués.</p>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row">Nombres des fiches</th>
+                    <td>
+                        <input type="hidden" name="<?php echo esc_attr(Sresa_Affichage::OPTION); ?>" value="0">
+                        <label for="space_reservation_format_francais"><input type="checkbox" id="space_reservation_format_francais" name="<?php echo esc_attr(Sresa_Affichage::OPTION); ?>" value="1"<?php echo Sresa_Affichage::actif() ? ' checked' : ''; ?>>
+                        Afficher les nombres au format français</label>
+                        <p class="description">Sur les pages publiques, les prix, la surface, la capacité, la remise et le délai des fiches s'affichent avec une virgule et une espace pour les milliers (« 12,50 », « 1 250 ») ; décochez pour revenir au point, la valeur enregistrée ne change dans aucun cas.</p>
                     </td>
                 </tr>
             </table>

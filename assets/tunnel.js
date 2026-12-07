@@ -218,10 +218,79 @@
     return strings.reduce(function (acc, s, i) { return acc + s + (args[i] !== undefined ? args[i] : ''); }, '');
   }
 
-  // Montant TTC formaté « 216.00 € TTC » (cohérent avec le style existant du tunnel), ou null.
+  // (C1f) Montants au format français, À L'AFFICHAGE seulement : TOUJOURS deux décimales, virgule
+  // décimale, espace insécable pour les milliers et autour de « € » — « 135,00 », « 12,50 », « 1 250,50 ».
+  // Les règles de [space_valeur] avec decimales="2" (includes/class-sresa-valeur.php, Sresa_Valeur : lire,
+  // nombre, plus_un, milliers), reprises telles quelles : l'arrondi au plus proche, le demi vers le haut,
+  // se fait sur les CHIFFRES. Format FIXE : il ne dépend pas de la langue du navigateur.
+  // 🔴 Rien n'est calculé, envoyé ni enregistré avec ces textes : ils ne servent qu'à être LUS. Tout
+  // calcul continue de se faire sur les nombres, comme avant.
+  // Ce bloc (de INSECABLE à eurosFr) est le MÊME dans assets/tunnel.js et assets/mon-espace.js : deux
+  // scripts chargés sur deux pages différentes, sans fichier commun. Le modifier dans l'un, c'est le
+  // modifier dans l'autre.
+  var INSECABLE = '\u00A0';
+
+  // Un montant → [signe, partie entière, partie décimale], ou null s'il est illisible (texte, vide,
+  // virgule, exposant, infini…) : une valeur illisible n'est PAS un zéro. Un nombre est d'abord écrit
+  // avec six décimales, ce qui efface le bruit de calcul (96.00000000000001 → « 96.000000 »).
+  function lireMontant(valeur) {
+    var brut;
+    if (typeof valeur === 'number') {
+      if (!isFinite(valeur) || Math.abs(valeur) >= 1e12) return null;
+      brut = valeur.toFixed(6);
+    } else if (typeof valeur === 'string') {
+      brut = valeur;
+    } else {
+      return null;
+    }
+    var m = /^(-?)([0-9]{1,12})(?:\.([0-9]{1,6}))?$/.exec(brut);
+    if (!m) return null;
+    var entier = m[2].replace(/^0+/, '');
+    return [m[1], entier === '' ? '0' : entier, m[3] || ''];
+  }
+
+  // Ajoute 1 à une suite de chiffres (retenue comprise : « 999 » → « 1000 »).
+  function plusUn(chiffres) {
+    var t = chiffres.split('');
+    for (var i = t.length - 1; i >= 0; i--) {
+      if (t[i] !== '9') { t[i] = String(Number(t[i]) + 1); return t.join(''); }
+      t[i] = '0';
+    }
+    return '1' + t.join('');
+  }
+
+  // « 1250 », « 5 » → « 1 250,50 » ; « 80 », « » → « 80,00 » : toujours deux décimales.
+  function nombreFr(entier, fraction) {
+    while (fraction.length < 3) fraction += '0';
+    var chiffres = entier + fraction.slice(0, 2);
+    if (fraction.charAt(2) >= '5') chiffres = plusUn(chiffres);
+    var ent = chiffres.slice(0, -2);
+    var groupes = [];
+    for (var fin = ent.length; fin > 0; fin -= 3) groupes.unshift(ent.slice(Math.max(0, fin - 3), fin));
+    return groupes.join(INSECABLE) + ',' + chiffres.slice(-2);
+  }
+
+  // Le nombre à afficher, sans unité : « 1 250,50 » — ou '' s'il est illisible (jamais « NaN »).
+  // Un montant négatif garde son signe devant la valeur absolue (« -12,50 ») ; un montant qui
+  // s'arrondit à zéro n'en porte pas.
+  function montantFr(valeur) {
+    var lu = lireMontant(valeur);
+    if (!lu) return '';
+    var texte = nombreFr(lu[1], lu[2]);
+    return (lu[0] && /[1-9]/.test(texte) ? '-' : '') + texte;
+  }
+
+  // « 162,00 € TTC », « 135,00 € HT », « 60,00 € » (sans unité) — ou null si le montant est illisible.
+  function eurosFr(valeur, unite) {
+    var texte = montantFr(valeur);
+    if (texte === '') return null;
+    return texte + INSECABLE + '€' + (unite ? INSECABLE + unite : '');
+  }
+
+  // Montant TTC formaté « 216,00 € TTC » (C1f : format français, cf. eurosFr ci-dessus), ou null.
   function fmtTtc(tarif) {
     if (!tarif || tarif.erreur || tarif.tarif_ttc == null) return null;
-    return Number(tarif.tarif_ttc).toFixed(2) + ' € TTC';
+    return eurosFr(Number(tarif.tarif_ttc), 'TTC');
   }
 
   // (25/08, §4 « HT et TTC partout ») — pendant HT de fmtTtc(), toujours à partir de la même donnée
@@ -229,13 +298,13 @@
   // serait faux dès qu'une réduction ou une TVA différente s'applique.
   function fmtHt(tarif) {
     if (!tarif || tarif.erreur || tarif.tarif_ht_net == null) return null;
-    return Number(tarif.tarif_ht_net).toFixed(2) + ' € HT';
+    return eurosFr(Number(tarif.tarif_ht_net), 'HT');
   }
 
   // Montant TTC formaté à partir d'un simple nombre (plutôt que d'un objet tarif), pour afficher un
   // total qui a déjà reçu l'addition des options — cf. fmtMontantTotal ci-dessous.
   function fmtMontant(n) {
-    return n == null ? null : Number(n).toFixed(2) + ' € TTC';
+    return n == null ? null : eurosFr(Number(n), 'TTC');
   }
 
   function round2(n) {
@@ -500,7 +569,7 @@
     var lignes = majorationFerieLignes();
     if (!lignes.length) return '';
     var linesHtml = lignes.map(function (l) {
-      return '<div class="spr-recap-line"><span>' + esc(l.libelle) + '</span><span>' + fmtMontant(l.montant_ttc) + '</span></div>';
+      return '<div class="spr-recap-line"><span>' + esc(l.libelle) + '</span><span>' + (fmtMontant(l.montant_ttc) || '') + '</span></div>';
     }).join('');
     return h([linesHtml,
       '<div class="spr-hint" style="margin:2px 0 10px;">Le centre est fermé ce jour-là : cette majoration ',
@@ -606,7 +675,7 @@
   // Pendant HT du total ci-dessus, formaté (25/08, §4).
   function fmtMontantTotalHt() {
     var n = montantSelectionHt();
-    return n == null ? null : Number(n).toFixed(2) + ' € HT';
+    return n == null ? null : eurosFr(Number(n), 'HT');
   }
 
   // ===================== UTILITAIRES DATE/HEURE =====================
@@ -1159,8 +1228,10 @@
   // montantOptionsTtc() — aucun second calcul.
   function libelleMontantTtcHt(prixHt) {
     var ttc = Number(prixHt) * 1.2;
-    return h(['<span class="spr-montant-ttc">', ttc.toFixed(2), ' € TTC</span>',
-      ' <span class="spr-option-price-secondary">(', Number(prixHt).toFixed(2), ' € HT)</span>']);
+    var ttcFr = eurosFr(ttc, 'TTC');
+    if (ttcFr === null) return ''; // (C1f) prix illisible : aucun montant, jamais « NaN »
+    return h(['<span class="spr-montant-ttc">', ttcFr, '</span>',
+      ' <span class="spr-option-price-secondary">(', eurosFr(Number(prixHt), 'HT'), ')</span>']);
   }
 
   // Ligne récap d'une pause déjà ajoutée (étape 3) — MODIFIABLE et SUPPRIMABLE (§4 diagnostic :
@@ -1210,7 +1281,9 @@
       cat.amenagements.map(function (a) {
         // Un <select> natif ignore tout balisage dans ses <option> — texte brut, TTC d'abord
         // (même inversion qu'ailleurs sur cette étape).
-        return '<option value="' + a.id + '"' + (state.selectedAmenagementId === a.id ? ' selected' : '') + '>' + esc(a.nom) + ' (+' + (Number(a.prix_ht) * 1.2).toFixed(2) + ' € TTC / +' + Number(a.prix_ht).toFixed(2) + ' € HT)</option>';
+        // (C1f) Prix illisible : le nom seul, jamais « NaN ».
+        var plusTtc = eurosFr(Number(a.prix_ht) * 1.2, 'TTC');
+        return '<option value="' + a.id + '"' + (state.selectedAmenagementId === a.id ? ' selected' : '') + '>' + esc(a.nom) + (plusTtc !== null ? ' (+' + plusTtc + ' / +' + eurosFr(Number(a.prix_ht), 'HT') + ')' : '') + '</option>';
       }).join(''),
       '</select></div>']) : '';
 
@@ -1449,7 +1522,8 @@
       var reg = op.regles_horaires;
       var surcout = '';
       if (reg && reg.hors_horaires && reg.hors_horaires.concerne && Number(reg.hors_horaires.surcout_ht) > 0) {
-        surcout = ' Supplément d\'accès hors horaires estimé : +' + Number(reg.hors_horaires.surcout_ht).toFixed(2) + ' € HT.';
+        var surcoutFr = eurosFr(Number(reg.hors_horaires.surcout_ht), 'HT');
+        if (surcoutFr !== null) surcout = ' Supplément d\'accès hors horaires estimé : +' + surcoutFr + '.';
       }
       // (30/08 soir, §17.24) — le message serveur dit déjà « une majoration jour férié s'applique »
       // (lib/reglesHoraires.js::construireMessageCombine), sans chiffre. On complète ICI avec le
@@ -1457,7 +1531,8 @@
       // logique que le surcoût hors-horaires ci-dessus, jamais un second texte inventé.
       var majoLignes = majorationFerieLignes();
       if (majoLignes.length) {
-        surcout += ' Majoration : +' + fmtMontant(montantMajorationFerieTtc()) + '.';
+        var majoFr = fmtMontant(montantMajorationFerieTtc());
+        if (majoFr !== null) surcout += ' Majoration : +' + majoFr + '.';
       }
       indispoNote = h(['<div class="spr-hint spr-hint-indispo">', esc(op.paiement_en_ligne_message), esc(surcout), '</div>']);
     }
@@ -1784,6 +1859,10 @@
     var montantHt = fmtMontantTotalHt();
     var modeLabels = { devis: 'Demande de devis', en_ligne: 'Paiement en ligne par carte', credit_salle: 'Crédit salle', sur_facture: 'Facture fin de mois' };
     var enLigne = state.modePaiement === 'en_ligne';
+    // (C1f) Le prix « sans le code » que le serveur vient d'annoncer, pour le bouton ; null s'il est
+    // absent ou illisible (le bouton dit alors « Réserver sans le code », sans montant).
+    var sansCodeFr = (state.codeRefusEnvoi && state.codeRefusEnvoi.tarifSansCodeTtc != null)
+      ? eurosFr(Number(state.codeRefusEnvoi.tarifSansCodeTtc), 'TTC') : null;
 
     // (01/09, lot D court) — une ligne PAR DATE, MÊME FORMAT que le mail n°4 (§5 du cadrage :
     // « Lundi 21 septembre — Après-midi (14:00–18:00) », lib/emailToutEstPret.js::libelleDureeJour)
@@ -1799,7 +1878,7 @@
       dateLignesHtml = joursTries.map(function (j) {
         var pj = state.disponibiliteMulti.parJour.filter(function (x) { return x.date === j.date; })[0];
         var tarifJour = (pj && espace) ? pj.especesParId[espace.id] : null;
-        var prix = (tarifJour && !tarifJour.erreur) ? fmtTtc(tarifJour) : '';
+        var prix = (tarifJour && !tarifJour.erreur) ? (fmtTtc(tarifJour) || '') : '';
         return h(['<div class="spr-recap-line"><span>', esc(ligneJourLabel(j.date, j.unite, j.demiPeriode)), '</span><span>', prix, '</span></div>']);
       }).join('');
     } else {
@@ -1850,8 +1929,7 @@
       // le serveur vient d'annoncer (il est écrit sur le bouton). « ← Retour » reste offert.
       state.codeRefusEnvoi
         ? h(['<button class="spr-btn spr-primary" id="spr-btn-sans-code"', state.loading ? ' disabled' : '', '>',
-          state.loading ? 'Envoi…' : ('Réserver sans le code' + (state.codeRefusEnvoi.tarifSansCodeTtc != null
-            ? ' — salle à ' + Number(state.codeRefusEnvoi.tarifSansCodeTtc).toFixed(2) + ' € TTC' : '')),
+          state.loading ? 'Envoi…' : ('Réserver sans le code' + (sansCodeFr ? ' — salle à ' + sansCodeFr : '')),
           '</button>'])
         : h(['<button class="spr-btn spr-primary" id="spr-btn-envoyer"', state.loading ? ' disabled' : '', '>',
           state.loading ? 'Envoi…' : (enLigne ? 'Continuer vers le paiement →' : 'Envoyer ma demande'), '</button>']),
@@ -1906,7 +1984,7 @@
       '<div id="spr-stripe-status" class="spr-stripe-status"></div>',
       '<div class="spr-actions">',
       '<button class="spr-btn" id="spr-btn-retour-pay">← Retour</button>',
-      '<button class="spr-btn spr-primary" id="spr-btn-payer">', montantTtc ? ('Payer ' + montantTtc.replace(' TTC', '')) : 'Payer', '</button>',
+      '<button class="spr-btn spr-primary" id="spr-btn-payer">', montantTtc ? ('Payer ' + montantTtc.replace(INSECABLE + 'TTC', '')) : 'Payer', '</button>',
       '</div></div>']);
   }
 

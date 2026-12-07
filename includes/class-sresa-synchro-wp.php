@@ -23,7 +23,7 @@ class Sresa_Synchro_Depot_WP {
         if (!metadata_exists('post', $id, $champ)) {
             return null;
         }
-        $valeur = get_post_meta($id, $champ, true);
+        $valeur = Sresa_Affichage::brut($id, $champ);
         return is_scalar($valeur) ? (string) $valeur : '';
     }
 
@@ -262,7 +262,7 @@ class Sresa_Synchro_WP {
         if (!Sresa_Synchro::est_champ_synchronise($champ) || !is_numeric($post_id)) {
             return $valeur;
         }
-        $garde = get_post_meta((int) $post_id, $champ, true);
+        $garde = Sresa_Affichage::brut((int) $post_id, $champ);
         return is_scalar($garde) ? (string) $garde : '';
     }
 

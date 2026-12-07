@@ -199,7 +199,7 @@ class Sresa_Valeur {
         }
         return self::rendu(
             $champ,
-            get_post_meta($id, $champ, true),
+            Sresa_Affichage::brut($id, $champ),
             $lus['decimales'],
             $lus['suffixe'],
             Sresa_Parametres::nettoyer_classes($lus['class']),

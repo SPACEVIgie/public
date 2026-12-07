@@ -155,13 +155,84 @@
     return LABELS_PAIEMENT[d.statut_paiement] || d.statut_paiement || '—';
   }
 
+  // (C1f) Montants au format français, À L'AFFICHAGE seulement : TOUJOURS deux décimales, virgule
+  // décimale, espace insécable pour les milliers et autour de « € » — « 135,00 », « 12,50 », « 1 250,50 ».
+  // Les règles de [space_valeur] avec decimales="2" (includes/class-sresa-valeur.php, Sresa_Valeur : lire,
+  // nombre, plus_un, milliers), reprises telles quelles : l'arrondi au plus proche, le demi vers le haut,
+  // se fait sur les CHIFFRES. Format FIXE : il ne dépend pas de la langue du navigateur.
+  // 🔴 Rien n'est calculé, envoyé ni enregistré avec ces textes : ils ne servent qu'à être LUS. Tout
+  // calcul continue de se faire sur les nombres, comme avant.
+  // Ce bloc (de INSECABLE à eurosFr) est le MÊME dans assets/tunnel.js et assets/mon-espace.js : deux
+  // scripts chargés sur deux pages différentes, sans fichier commun. Le modifier dans l'un, c'est le
+  // modifier dans l'autre.
+  var INSECABLE = '\u00A0';
+
+  // Un montant → [signe, partie entière, partie décimale], ou null s'il est illisible (texte, vide,
+  // virgule, exposant, infini…) : une valeur illisible n'est PAS un zéro. Un nombre est d'abord écrit
+  // avec six décimales, ce qui efface le bruit de calcul (96.00000000000001 → « 96.000000 »).
+  function lireMontant(valeur) {
+    var brut;
+    if (typeof valeur === 'number') {
+      if (!isFinite(valeur) || Math.abs(valeur) >= 1e12) return null;
+      brut = valeur.toFixed(6);
+    } else if (typeof valeur === 'string') {
+      brut = valeur;
+    } else {
+      return null;
+    }
+    var m = /^(-?)([0-9]{1,12})(?:\.([0-9]{1,6}))?$/.exec(brut);
+    if (!m) return null;
+    var entier = m[2].replace(/^0+/, '');
+    return [m[1], entier === '' ? '0' : entier, m[3] || ''];
+  }
+
+  // Ajoute 1 à une suite de chiffres (retenue comprise : « 999 » → « 1000 »).
+  function plusUn(chiffres) {
+    var t = chiffres.split('');
+    for (var i = t.length - 1; i >= 0; i--) {
+      if (t[i] !== '9') { t[i] = String(Number(t[i]) + 1); return t.join(''); }
+      t[i] = '0';
+    }
+    return '1' + t.join('');
+  }
+
+  // « 1250 », « 5 » → « 1 250,50 » ; « 80 », « » → « 80,00 » : toujours deux décimales.
+  function nombreFr(entier, fraction) {
+    while (fraction.length < 3) fraction += '0';
+    var chiffres = entier + fraction.slice(0, 2);
+    if (fraction.charAt(2) >= '5') chiffres = plusUn(chiffres);
+    var ent = chiffres.slice(0, -2);
+    var groupes = [];
+    for (var fin = ent.length; fin > 0; fin -= 3) groupes.unshift(ent.slice(Math.max(0, fin - 3), fin));
+    return groupes.join(INSECABLE) + ',' + chiffres.slice(-2);
+  }
+
+  // Le nombre à afficher, sans unité : « 1 250,50 » — ou '' s'il est illisible (jamais « NaN »).
+  // Un montant négatif garde son signe devant la valeur absolue (« -12,50 ») ; un montant qui
+  // s'arrondit à zéro n'en porte pas.
+  function montantFr(valeur) {
+    var lu = lireMontant(valeur);
+    if (!lu) return '';
+    var texte = nombreFr(lu[1], lu[2]);
+    return (lu[0] && /[1-9]/.test(texte) ? '-' : '') + texte;
+  }
+
+  // « 162,00 € TTC », « 135,00 € HT », « 60,00 € » (sans unité) — ou null si le montant est illisible.
+  function eurosFr(valeur, unite) {
+    var texte = montantFr(valeur);
+    if (texte === '') return null;
+    return texte + INSECABLE + '€' + (unite ? INSECABLE + unite : '');
+  }
+
   // (25/08, §4) TTC toujours affiché ; HT en information QUAND il est fiable. Un montant_ttc
   // MANUEL (staff, cf. précédent du 16/08 — « le miroir HT/TTC n'était pas un bug, le tarif était
   // manuel ») n'a pas de contrepartie HT fiable : mieux vaut alors ne montrer QUE le TTC que
   // d'afficher un HT halluciné à côté d'un montant qu'il ne recalcule plus.
   function fmtMontant(ttc, ht) {
     if (ttc == null) return null;
-    return { ttc: Number(ttc).toFixed(2) + ' € TTC', ht: ht != null ? Number(ht).toFixed(2) + ' € HT' : null };
+    var ttcFr = eurosFr(Number(ttc), 'TTC');
+    if (ttcFr === null) return null; // (C1f) montant illisible : aucune ligne « Montant », jamais « NaN »
+    return { ttc: ttcFr, ht: ht != null ? eurosFr(Number(ht), 'HT') : null };
   }
 
   // ===================== RENDU =====================
