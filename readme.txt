@@ -4,7 +4,7 @@ Tags: réservation, salles, coworking
 Requires at least: 5.5
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.0.5
+Stable tag: 2.1.0
 License: GPLv2 or later
 
 Tunnel de réservation en ligne pour S-PACE Business Center.
@@ -62,6 +62,38 @@ navigateur du visiteur, vers l'API S-RESA.
   tunnel, ce contrôle n'a lieu qu'à la confirmation, pas à la recherche.
 
 == Changelog ==
+
+= 2.1.0 =
+* Nombres à la française — les montants s'affichent désormais avec la virgule décimale et l'espace
+  des milliers (« 1 250,50 € HT » au lieu de « 1250.50 € HT ») dans le tunnel `[space_reservation]`,
+  dans l'espace client `[space_mon_espace]` et dans le bloc de `[space_disponibilite]`. Seul
+  l'affichage change : aucun calcul, aucun montant transmis au serveur ou au paiement en ligne
+  n'est modifié. Un montant illisible n'affiche plus de montant erroné : une salle passe en
+  « Sur devis ».
+* Nouveau shortcode `[space_valeur champ="sresa_…"]` : il rend un champ chiffré d'une fiche au
+  format français (virgule décimale, espace des milliers, unité). La valeur enregistrée n'est pas
+  touchée : seul ce que lit le visiteur change.
+* Sur une page publique, un champ numérique « sresa_… » lu directement par le thème ou par le
+  constructeur de pages sort lui aussi au format français, sans shortcode. Nouveau réglage
+  « Afficher les nombres au format français », activé par défaut : le décocher rend l'affichage
+  d'origine sans désactiver l'extension, et `[space_valeur]` continue de fonctionner.
+* `[space_disponibilite]` — quand le visiteur a choisi une date au calendrier, le bloc s'intitule
+  « Date choisie », et le lien « Voir un calendrier → » devient « Choisir une autre date → » dès
+  qu'une date est affichée (même bouton, même calendrier). L'attribut `tunnel` accepte une adresse
+  relative ; absent ou mal formé, il reprend l'adresse de la page de réservation des réglages.
+* Nouveaux shortcodes `[space_etat_disponibilite]` (« Disponible », « Bientôt disponible », sinon
+  rien) et `[space_lien_disponibles]` (lien vers la page des bureaux disponibles, dont l'adresse se
+  règle dans « Voir les bureaux disponibles »).
+* Fiches du site — nouvelle synchronisation des champs « Données S-RESA » avec le référentiel
+  S-PACE. Elle ne part jamais seule : un bouton « Analyser » montre l'aperçu des changements,
+  « Appliquer » les pose, « Annuler la dernière » les retire, et un journal en garde la trace. Une
+  détection quotidienne signale les écarts, en lecture seule. Le titre, le contenu et le statut
+  d'une fiche ne sont jamais modifiés.
+* Réglages — nouveau lien « Nous contacter » (par défaut `/nous-contacter/`). Les adresses de la
+  page de réservation et de l'espace client peuvent être saisies relatives ou absolues.
+* Apparence — les couleurs, les espacements et les rayons passent par des propriétés CSS
+  `--sresa-*`, que le thème peut redéfinir ; sans redéfinition, l'apparence est celle d'avant. Les
+  fichiers de l'extension se chargent au rendu de ses shortcodes.
 
 = 2.0.5 =
 * [space_reservation] Le délai du tarif non remboursable n'est plus écrit dans l'extension : il
