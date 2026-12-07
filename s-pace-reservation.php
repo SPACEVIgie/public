@@ -92,6 +92,14 @@ register_deactivation_hook(__FILE__, ['Sresa_Synchro_WP', 'deplanifier']);
 require_once __DIR__ . '/includes/class-sresa-disponibilite.php';
 Sresa_Disponibilite::brancher();
 
+/**
+ * (C1b-bis) Valeurs de fiche au format français : [space_valeur champ="sresa_…"]. Rendu serveur,
+ * sans script ni feuille de style : il lit un champ « sresa_… » de la fiche (liste fermée) et le
+ * met en forme à l'affichage — la valeur enregistrée, elle, garde son point décimal.
+ */
+require_once __DIR__ . '/includes/class-sresa-valeur.php';
+Sresa_Valeur::brancher();
+
 // Un <div> de montage ne reste pas dans le <p> ou le <span> où l'éditeur a posé le shortcode :
 // après le rendu des shortcodes (the_content, priorité 11) et sur les modèles du Theme Builder.
 add_filter('the_content', ['Sresa_Rendu', 'deballer'], 12);
@@ -252,6 +260,10 @@ function space_reservation_liste_shortcodes() {
         [
             'shortcode' => '[space_lien_disponibles quand="non-libre"]',
             'role' => "Le lien « Voir les bureaux disponibles », vers l'adresse réglée ci-dessous. quand=\"non-libre\" (par défaut) : seulement si l'espace de la fiche n'est pas disponible ; quand=\"toujours\" : dans tous les cas. Rien ne s'affiche tant que l'adresse n'est pas renseignée.",
+        ],
+        [
+            'shortcode' => '[space_valeur champ="sresa_prix_journee_ht"]',
+            'role' => "Sur la fiche d'un espace : un prix, la surface, la capacité, la remise ou le délai du tarif non remboursable, écrit à la française avec son unité (« 12,50 € HT », « 1 250 € HT », « 18,50 m² », « 21 jours »). Rien ne s'affiche si le champ est vide. Attributs facultatifs : decimales=\"0\" ou \"2\" pour forcer ; suffixe=\"\" pour retirer l'unité ; id pour désigner une autre fiche par son numéro.",
         ],
     ];
 }
