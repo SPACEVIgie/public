@@ -96,6 +96,12 @@
 .spr-room-option .spr-room-price-devis { font-weight: 600; font-size: 13px; color: var(--spr-text-soft); }
 .spr-room-fiche { display: inline-block; margin: var(--sresa-espace-4, 4px) 0 0 var(--sresa-espace-42, 42px); font-size: 12.5px; font-weight: 600; color: var(--spr-bordeaux); text-decoration: none; }
 .spr-room-fiche:hover { text-decoration: underline; }
+/* (08/12/2026, 2.2.1) TÉLÉPHONE — carte d'espace. La pastille « Plus grande que votre besoin » ne se
+   coupait pas : plus large que la place laissée par le prix, elle passait dessus. Elle va désormais
+   à la ligne sous le nom quand la place manque, et son texte peut se couper ; dès que la place
+   suffit, elle reste à droite du nom comme avant. */
+.sresa-montage--tunnel .spr-room-option .spr-room-name { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sresa-espace-8, 8px); row-gap: var(--sresa-espace-4, 4px); }
+.sresa-montage--tunnel .spr-room-option .spr-room-tag { margin-left: 0; white-space: normal; line-height: normal; }
 .spr-hint { font-size: 12.5px; color: var(--spr-text-soft); margin: -8px 0 var(--sresa-espace-14, 14px); }
 
 .spr-tarif-box {
@@ -206,6 +212,11 @@
   text-transform: uppercase;
 }
 .spr-code-row input:focus { outline: none; border-color: var(--spr-rose); }
+/* (08/12/2026, 2.2.0) ÉCRAN ÉTROIT. Un champ de saisie garde par défaut une largeur minimale, celle
+   de son contenu : « flex: 1 » ne le rétrécit pas en dessous, et le bouton « Appliquer » sortait du
+   cadre à 360 px de large. Le champ peut désormais céder la place au bouton ; dès que la place
+   suffit, rien ne change. */
+.sresa-montage--tunnel .spr-code-row input { min-width: var(--sresa-code-champ-largeur-min, 0px); }
 .spr-code-btn { flex-shrink: 0; }
 .spr-code-tag {
   display: inline-flex; align-items: center; padding: var(--sresa-espace-8, 8px) var(--sresa-espace-14, 14px); border-radius: var(--sresa-rayon-pilule, 100px);
@@ -234,6 +245,23 @@
 .spr-identify-box .spr-identify-sub { font-size: 12.5px; color: var(--spr-text-soft); margin-bottom: var(--sresa-espace-12, 12px); }
 .spr-identify-row { display: flex; gap: var(--sresa-espace-8, 8px); }
 .spr-identify-row input { flex: 1; }
+/* (08/12/2026, 2.2.1) TÉLÉPHONE — bloc « Déjà client ? » des étapes de recherche, d'espace et
+   d'options. Le champ e-mail n'avait aucun style du tunnel et prenait celui du thème (coins carrés,
+   bordure grise) : il reprend celui du champ du code promo. Le libellé du bouton ne se coupe plus ;
+   quand le champ (180 px au moins) et le bouton ne tiennent plus côte à côte, le bouton passe sous
+   le champ. */
+/* (09/12/2026, 2.4.0) Les AUTRES blocs d'identification — celui de l'étape Paiement, « Ce SIRET a
+   déjà un compte » et la liste d'attente — reçoivent le même rendu : les quatre règles visent
+   désormais tout bloc .spr-identify-box, plus le seul bloc compact. La ligne du champ SIRET (dans un
+   .spr-field, hors de tout .spr-identify-box) n'est pas concernée. La largeur minimale du champ
+   e-mail est une propriété, --sresa-identify-champ-min (180 px par défaut). */
+.sresa-montage--tunnel .spr-identify-box .spr-identify-row { flex-wrap: wrap; }
+.sresa-montage--tunnel .spr-identify-box .spr-identify-row input {
+  flex: 1 1 var(--sresa-identify-champ-min, 180px); min-width: 0; padding: var(--sresa-espace-10, 10px) var(--sresa-espace-12, 12px); border: 1px solid var(--spr-border); border-radius: var(--sresa-rayon-9, 9px);
+  font-size: 14.5px; font-family: inherit; color: var(--spr-text); background: var(--sresa-couleur-blanc, #fff);
+}
+.sresa-montage--tunnel .spr-identify-box .spr-identify-row input:focus { outline: none; border-color: var(--spr-rose); }
+.sresa-montage--tunnel .spr-identify-box .spr-identify-row .spr-btn { flex-shrink: 0; white-space: nowrap; }
 .spr-identified-chip {
   display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sresa-espace-8, 8px); padding: var(--sresa-espace-8, 8px) var(--sresa-espace-14, 14px); border-radius: var(--sresa-rayon-pilule, 100px);
   background: var(--spr-ok-bg); color: var(--spr-ok); font-weight: 600; font-size: 13px; margin-bottom: var(--sresa-espace-16, 16px);
@@ -284,3 +312,15 @@
 .spr-multi-date-row { display: flex; flex-wrap: wrap; gap: var(--sresa-espace-10, 10px); align-items: flex-end; margin-bottom: var(--sresa-espace-14, 14px); }
 .spr-multi-date-row .spr-field { margin-bottom: 0; flex: 1 1 130px; min-width: 130px; }
 .spr-multi-date-row .spr-btn { flex-shrink: 0; }
+
+/* (2.3.0) Écran de fin : le bouton « Nouvelle réservation », centré sous le message. */
+.sresa-montage--tunnel .spr-actions.spr-confirm-actions { justify-content: center; }
+.sresa-montage--tunnel .spr-confirm-actions a.spr-btn { text-decoration: none; display: inline-block; }
+
+/* (2.4.0) « Se déconnecter » dans le bandeau « Connecté » : un bouton, écrit comme le lien « Gérer mes
+   réservations » qui le précède. */
+.sresa-montage--tunnel .spr-identified-chip .spr-deconnexion {
+  background: none; border: 0; padding: 0; margin: 0; font: inherit; font-weight: 600; color: var(--spr-ok);
+  text-decoration: underline; cursor: pointer; white-space: nowrap;
+}
+.sresa-montage--tunnel .spr-identified-chip .spr-deconnexion:hover { text-decoration: none; }

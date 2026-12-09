@@ -2,8 +2,8 @@
 /**
  * Paramètres communs du plugin — LE point unique qui lit et nettoie :
  *   - les attributs de shortcode (dont « class » et « id », acceptés sur les trois shortcodes) ;
- *   - les paramètres d'adresse du préremplissage (spr_espace, spr_date, spr_unite, spr_creneau,
- *     spr_heure_debut, spr_heure_fin, spr_capacite) ;
+ *   - les paramètres d'adresse du préremplissage (spr_espace, spr_type, spr_date, spr_unite,
+ *     spr_creneau, spr_heure_debut, spr_heure_fin, spr_capacite) ;
  *   - les trois adresses de pages du site réglées dans Réglages → S-PACE Réservation :
  *     url_contact(), url_reserver(), url_mon_espace(). Une adresse relative (« /reserver/ ») est
  *     enregistrée telle que saisie et complétée par l'adresse du site (home_url) à la lecture ;
@@ -22,7 +22,7 @@ class Sresa_Parametres {
 
     /** Les paramètres d'adresse reconnus — la même liste que assets/tunnel.js (init). */
     const CLES_ADRESSE = [
-        'spr_espace', 'spr_date', 'spr_unite', 'spr_creneau',
+        'spr_espace', 'spr_type', 'spr_date', 'spr_unite', 'spr_creneau',
         'spr_heure_debut', 'spr_heure_fin', 'spr_capacite',
     ];
 
@@ -83,6 +83,13 @@ class Sresa_Parametres {
         switch ($cle) {
             case 'spr_espace':
                 return preg_match('/^[A-Za-z0-9_-]{1,20}$/', $brut) ? $brut : null;
+            case 'spr_type':
+                // (C3) Les deux types du tunnel ; « salle » (le nom public du catalogue) vaut
+                // « salle_reunion ». Toute autre valeur : null, comme dans assets/tunnel.js.
+                if ($brut === 'salle') {
+                    return 'salle_reunion';
+                }
+                return in_array($brut, ['bureau', 'salle_reunion'], true) ? $brut : null;
             case 'spr_date':
                 if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $brut, $m)) {
                     return null;

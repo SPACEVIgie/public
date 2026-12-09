@@ -2,7 +2,7 @@
 /**
  * Plugin Name: S-PACE Réservation
  * Description: Tunnel de réservation en ligne S-PACE Business Center — shortcode [space_reservation]. Shortcode [space_mon_espace] : espace client complet, sur le site (email → lien → réservations), avec bouton « Nouvelle réservation » vers le tunnel. Shortcode [space_disponibilite] : prochaine date libre d'une salle. Page de réglages : liste des salles réservables avec shortcode prêt à copier. Consomme l'API S-RESA (bloc 9 de la spec).
- * Version: 2.1.0
+ * Version: 2.4.0
  * Author: S-PACE Business Center
  * Text Domain: space-reservation
  * Update URI: https://github.com/SPACEVIgie/public
@@ -12,7 +12,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('SPACE_RESERVATION_VERSION', '2.1.0');
+define('SPACE_RESERVATION_VERSION', '2.4.0');
 // Espace client S-RESA HISTORIQUE (portail Vigie, autre domaine) — repli UNIQUEMENT : n'est plus
 // utilisé quand SPACE_RESERVATION_OPTION_ESPACE_CLIENT_URL (réglage ci-dessous) est renseigné.
 // Conservé pour ne rien casser tant qu'Olivier n'a pas créé la page « Mon espace » du site.
@@ -108,6 +108,14 @@ Sresa_Valeur::brancher();
  */
 require_once __DIR__ . '/includes/class-sresa-affichage.php';
 Sresa_Affichage::brancher();
+
+/**
+ * (C3) Shortcode unique [sresa affichage="…"] — premier affichage : la barre de réservation de la
+ * page d'accueil, [sresa affichage="barre"]. Elle ouvre la page Réserver avec le type, la date, la
+ * durée et l'effectif dans l'adresse ; le tunnel les lit et lance la recherche. Aucun prix.
+ */
+require_once __DIR__ . '/includes/class-sresa-shortcode.php';
+Sresa_Shortcode::brancher();
 
 // Un <div> de montage ne reste pas dans le <p> ou le <span> où l'éditeur a posé le shortcode :
 // après le rendu des shortcodes (the_content, priorité 11) et sur les modèles du Theme Builder.
@@ -277,6 +285,10 @@ function space_reservation_liste_shortcodes() {
             'role' => "Le lien « Voir les bureaux disponibles », vers l'adresse réglée ci-dessous. quand=\"non-libre\" (par défaut) : seulement si l'espace de la fiche n'est pas disponible ; quand=\"toujours\" : dans tous les cas. Rien ne s'affiche tant que l'adresse n'est pas renseignée.",
         ],
         [
+            'shortcode' => '[sresa affichage="barre"]',
+            'role' => "La barre de réservation, pour la page d'accueil : « Je réserve » (un bureau ou une salle de réunion), « Effectif », « Quand » (la date, puis la durée comme dans le tunnel), et un bouton qui ouvre la page de réservation déjà remplie, recherche lancée. Aucun prix. Attributs facultatifs : type=\"bureau\" ou \"salle\" (présélection), duree=\"journee\", \"demi_journee\" ou \"heure\" (présélection), cta=\"…\" (texte du bouton), cible=\"/reserver/\" (la page de réservation ; par défaut, l'adresse réglée ci-dessus — sans l'une ni l'autre, la barre ne s'affiche pas).",
+        ],
+        [
             'shortcode' => '[space_valeur champ="sresa_prix_journee_ht"]',
             'role' => "Sur la fiche d'un espace : un prix, la surface, la capacité, la remise ou le délai du tarif non remboursable, écrit à la française avec son unité (« 12,50 € HT », « 1 250 € HT », « 18,50 m² », « 21 jours »). Rien ne s'affiche si le champ est vide. Attributs facultatifs : decimales=\"0\" ou \"2\" pour forcer ; suffixe=\"\" pour retirer l'unité ; id pour désigner une autre fiche par son numéro.",
         ],
@@ -308,9 +320,10 @@ function space_reservation_render_settings_page() {
                         <input type="text" id="space_reservation_api_key" name="<?php echo esc_attr(SPACE_RESERVATION_OPTION_API_KEY); ?>"
                                value="<?php echo esc_attr(get_option(SPACE_RESERVATION_OPTION_API_KEY, '')); ?>"
                                class="regular-text" autocomplete="off" placeholder="fournie par S-PACE">
-                        <p class="description">Clé d'API fournie par S-PACE, propre à cette installation. Facultative pour l'instant :
-                        laissée vide, les shortcodes continuent de fonctionner. Elle identifie l'installation et protège l'API
-                        contre les usages abusifs. À renseigner dès que S-PACE vous l'a communiquée.</p>
+                        <p class="description">Clé d'API fournie par S-PACE, propre à cette installation. Obligatoire : l'API la demande
+                        pour la recherche de disponibilité et presque tout le tunnel de réservation. Laissée vide, ces demandes
+                        sont refusées (erreur 403) et la réservation en ligne ne fonctionne pas ; seul « Mon espace » n'est pas
+                        concerné. Elle identifie l'installation et protège l'API contre les usages abusifs.</p>
                     </td>
                 </tr>
                 <tr>
@@ -479,6 +492,22 @@ function space_reservation_config_commune() {
 }
 
 /**
+ * (2.3.0) assets/identite.js — l'identité du client gardée d'une page à l'autre (jeton du lien reçu
+ * par courriel, rangé dans le navigateur 2 heures au plus). UN seul fichier, mis en file en
+ * DÉPENDANCE du tunnel et de l'espace client : WordPress le charge avant eux, une seule fois par
+ * page même si les deux shortcodes y sont. Aucune configuration : il ne lit que l'adresse de la page.
+ */
+function space_reservation_enqueue_identite() {
+    wp_enqueue_script(
+        'space-identite',
+        plugins_url('assets/identite.js', __FILE__),
+        [],
+        SPACE_RESERVATION_VERSION,
+        true
+    );
+}
+
+/**
  * Chargement à l'exécution du shortcode : script, style et configuration ne sont mis en file
  * qu'au RENDU d'un shortcode (appel depuis space_reservation_shortcode), une seule fois par page,
  * que le shortcode soit dans le contenu ou dans un modèle du Theme Builder. Une page sans
@@ -498,10 +527,11 @@ function space_reservation_enqueue_assets() {
         [],
         SPACE_RESERVATION_VERSION
     );
+    space_reservation_enqueue_identite();
     wp_enqueue_script(
         'space-reservation',
         plugins_url('assets/tunnel.js', __FILE__),
-        [],
+        ['space-identite'],
         SPACE_RESERVATION_VERSION,
         true
     );
@@ -564,6 +594,7 @@ function space_mon_espace_enqueue_assets() {
     if ($espaceClientCoreUrl === '') {
         $espaceClientCoreUrl = SPACE_RESERVATION_DEFAULT_ESPACE_CLIENT_CORE_URL;
     }
+    space_reservation_enqueue_identite();
     wp_enqueue_script(
         'space-espace-client-core',
         $espaceClientCoreUrl,
@@ -574,7 +605,7 @@ function space_mon_espace_enqueue_assets() {
     wp_enqueue_script(
         'space-mon-espace',
         plugins_url('assets/mon-espace.js', __FILE__),
-        ['space-espace-client-core'],
+        ['space-espace-client-core', 'space-identite'],
         SPACE_RESERVATION_VERSION,
         true
     );

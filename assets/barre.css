@@ -1,0 +1,136 @@
+/* S-PACE Réservation — barre de réservation [sresa affichage="barre"]. Classes préfixées sresa-,
+   propriétés --sresa-* du socle (chacune avec son repli chiffré, comme les autres feuilles). La
+   police et la taille du texte sont celles du thème. */
+.sresa-barre {
+  box-sizing: border-box;
+  max-width: 100%;
+  color: var(--sresa-couleur-text, #1e1e1e);
+  font: inherit;
+}
+.sresa-barre *, .sresa-barre *::before, .sresa-barre *::after { box-sizing: border-box; }
+
+.sresa-barre__repli {
+  display: inline-block;
+  min-height: 44px;
+  padding: var(--sresa-espace-12, 12px) var(--sresa-espace-22, 22px);
+  border-radius: var(--sresa-rayon-pilule, 100px);
+  background: var(--sresa-couleur-bordeaux, #920157);
+  color: var(--sresa-couleur-blanc, #fff);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.sresa-barre__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sresa-espace-12, 12px) var(--sresa-espace-16, 16px);
+  margin: 0;
+  padding: var(--sresa-espace-16, 16px) var(--sresa-espace-20, 20px);
+  background: var(--sresa-couleur-blanc, #fff);
+  border: 1px solid var(--sresa-couleur-border, #ecd9e3);
+  border-radius: var(--sresa-rayon-14, 14px);
+}
+
+.sresa-barre__champ { flex: 1 1 150px; min-width: 0; margin: 0; }
+.sresa-barre__quand {
+  flex: 3 1 320px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sresa-espace-8, 8px) var(--sresa-espace-12, 12px);
+}
+.sresa-barre__quand > .sresa-barre__champ { flex: 1 1 130px; }
+.sresa-barre__creneau {
+  flex: 2 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sresa-espace-8, 8px) var(--sresa-espace-12, 12px);
+}
+.sresa-barre__creneau:empty { display: none; }
+.sresa-barre__creneau > .sresa-barre__champ { flex: 1 1 110px; }
+
+.sresa-barre__label, .sresa-barre__legende {
+  display: block;
+  margin: 0 0 var(--sresa-espace-6, 6px);
+  padding: 0;
+  font-size: .8em;
+  font-weight: 700;
+  color: var(--sresa-couleur-text-soft, #6b5560);
+}
+.sresa-barre__legende { flex: 0 0 100%; width: 100%; margin-bottom: 0; text-transform: uppercase; letter-spacing: .03em; }
+.sresa-barre__champ--principal > .sresa-barre__label { text-transform: uppercase; letter-spacing: .03em; }
+
+.sresa-barre__controle {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: var(--sresa-espace-8, 8px) var(--sresa-espace-12, 12px);
+  border: 1px solid var(--sresa-couleur-border, #ecd9e3);
+  border-radius: var(--sresa-rayon-10, 10px);
+  background: var(--sresa-couleur-blanc, #fff);
+  color: var(--sresa-couleur-text, #1e1e1e);
+  font: inherit;
+  line-height: 1.3;
+}
+.sresa-barre__controle:focus-visible, .sresa-barre__bouton:focus-visible, .sresa-barre__repli:focus-visible {
+  outline: 2px solid var(--sresa-couleur-bordeaux, #920157);
+  outline-offset: 2px;
+}
+.sresa-barre__controle[aria-invalid="true"] { border-color: var(--sresa-couleur-alert, #a4123f); }
+
+.sresa-barre__action { flex: 0 0 auto; margin: 0; }
+.sresa-barre__bouton {
+  display: inline-block;
+  min-height: 44px;
+  margin: 0;
+  padding: var(--sresa-espace-10, 10px) var(--sresa-espace-24, 24px);
+  border: 0;
+  border-radius: var(--sresa-rayon-pilule, 100px);
+  background: var(--sresa-couleur-bordeaux, #920157);
+  color: var(--sresa-couleur-blanc, #fff);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sresa-barre__bouton:hover { background: var(--sresa-couleur-bordeaux-hover, #871a58); }
+
+.sresa-barre__erreur {
+  display: block;
+  margin: var(--sresa-espace-4, 4px) 0 0;
+  font-size: .85em;
+  font-weight: 600;
+  color: var(--sresa-couleur-alert, #a4123f);
+}
+.sresa-barre__erreur:empty { display: none; }
+.sresa-barre__aide {
+  flex: 0 0 100%;
+  margin: 0;
+  font-size: .85em;
+  color: var(--sresa-couleur-note, #5f6270);
+}
+.sresa-barre__aide:empty { display: none; }
+.sresa-barre__statut {
+  flex: 0 0 100%;
+  margin: 0;
+  font-size: .9em;
+  color: var(--sresa-couleur-note, #5f6270);
+}
+.sresa-barre__statut:empty { display: none; }
+.sresa-barre__statut--erreur { color: var(--sresa-couleur-warn, #a8631a); }
+
+/* Téléphone : une colonne, chaque champ sur toute la largeur (lisible à 360 px). */
+@media (max-width: 767px) {
+  .sresa-barre__form { padding: var(--sresa-espace-14, 14px); }
+  .sresa-barre__champ, .sresa-barre__quand, .sresa-barre__creneau,
+  .sresa-barre__quand > .sresa-barre__champ, .sresa-barre__creneau > .sresa-barre__champ,
+  .sresa-barre__action { flex: 1 1 100%; }
+  .sresa-barre__bouton { width: 100%; }
+}

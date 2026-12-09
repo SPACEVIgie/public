@@ -117,3 +117,22 @@
 }
 .spme-select:focus, input[type="time"].spme-pause-heure:focus { outline: none; border-color: var(--spme-bordeaux); }
 .spme-select.spme-pause-formule, .spme-select.spme-amenagement-select { width: 100%; margin-top: var(--sresa-espace-4, 4px); }
+
+/* (2.3.0) Détail d'une réservation : le créneau d'un jour (« Matin », « Après-midi », « Journée », ou
+   les heures), à côté de sa date. */
+.spme-jour-creneau { font-weight: 600; }
+
+/* (2.3.0) Les deux boutons de l'espace ouvert (« + Nouvelle réservation », « Se déconnecter »), sur la
+   liste et sur le détail d'une réservation. */
+.spme-session { display: flex; align-items: center; gap: var(--sresa-espace-8, 8px); flex-wrap: wrap; }
+.spme-header.spme-header-detail { align-items: center; margin-bottom: 0; }
+
+/* (2.4.0) TÉLÉPHONE — liste des réservations. Une pastille d'état plus large que la place laissée par
+   le titre sortait du cadre de la carte. Quand la place manque, les pastilles passent désormais SOUS
+   le titre ; une pastille plus large que la carte peut se couper ; la référence (« WEB-346 ») ne se
+   coupe jamais en son milieu. Dès que la place suffit, rien ne change. */
+.sresa-montage--mon-espace .spme-resa-row { flex-wrap: wrap; }
+.sresa-montage--mon-espace .spme-resa-main { flex: 1 1 160px; min-width: 0; }
+.sresa-montage--mon-espace .spme-resa-statuts { max-width: 100%; }
+.sresa-montage--mon-espace .spme-resa-statuts .spme-badge { max-width: 100%; white-space: normal; text-align: right; }
+.sresa-montage--mon-espace .spme-resa-ref { white-space: nowrap; }

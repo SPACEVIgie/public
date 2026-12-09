@@ -4,7 +4,7 @@ Tags: réservation, salles, coworking
 Requires at least: 5.5
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.1.0
+Stable tag: 2.4.0
 License: GPLv2 or later
 
 Tunnel de réservation en ligne pour S-PACE Business Center.
@@ -18,15 +18,19 @@ du client). Ajoute aussi `[space_mon_espace]` : l'espace client complet, sur le 
 de l'effectif, suppression d'un jour, ajout/retrait d'une pause et modification de
 l'aménagement de la salle). Ajoute enfin
 `[space_disponibilite]` : sur la page d'une salle, la prochaine date libre pour une durée
-choisie. Le plugin ne stocke aucune donnée — tout transite directement, depuis le
-navigateur du visiteur, vers l'API S-RESA.
+choisie. Le plugin ne stocke aucune donnée sur le site — tout transite directement, depuis
+le navigateur du visiteur, vers l'API S-RESA. Seule exception, dans le navigateur du client
+et non sur le site : une fois son lien de connexion ouvert, le navigateur le garde 2 heures
+au plus, pour que le client reste reconnu d'une page à l'autre (bouton « Se déconnecter »
+dans `[space_mon_espace]` pour l'effacer avant).
 
 == Installation ==
 
 1. Installer et activer le plugin.
 2. Réglages > S-PACE Réservation : vérifier l'URL de l'API S-RESA (par défaut
-   `https://portail.s-pace.fr/sresa/api`) et renseigner la clé d'API si S-PACE vous en a
-   communiqué une (facultatif dans un premier temps).
+   `https://portail.s-pace.fr/sresa/api`) et renseigner la clé d'API communiquée par S-PACE.
+   Elle est obligatoire : sans elle, l'API refuse la recherche de disponibilité et presque tout le
+   tunnel de réservation (erreur 403). Seul `[space_mon_espace]` n'est pas concerné.
 3. Placer le shortcode `[space_reservation]` sur la page de réservation du site.
 4. Placer le shortcode `[space_mon_espace]` sur une page dédiée (ex. « Mon espace »), et
    ajouter cette page au menu du site. Renseigner ensuite « URL de l'espace client » dans
@@ -62,6 +66,59 @@ navigateur du visiteur, vers l'API S-RESA.
   tunnel, ce contrôle n'a lieu qu'à la confirmation, pas à la recherche.
 
 == Changelog ==
+
+= 2.4.0 =
+* `[space_reservation]` — le bandeau « Connecté » porte un bouton « Se déconnecter », comme
+  « Mon espace ». La recherche en cours est conservée ; les prix affichés sont relus sans les
+  remises du client.
+* `[space_reservation]` — les blocs d'identification de l'étape Paiement, « Ce SIRET a déjà un
+  compte » et la liste d'attente ont le même rendu que « Déjà client ? » : champ du tunnel, bouton
+  « Recevoir mon lien » sur une ligne, qui passe sous le champ sur un écran étroit. La largeur
+  minimale du champ e-mail se règle par la propriété `--sresa-identify-champ-min` (180 px par défaut).
+* `[space_reservation]` — un champ rempli d'espaces n'est plus pris pour un champ renseigné (date,
+  effectif, heures, SIRET, heure d'une pause, commentaire) ; après un refus, le curseur se place
+  dans le champ à corriger.
+* `[space_mon_espace]` — liste : une réservation annulée porte une seule pastille (« Annulée » ou
+  « Annulée par notre équipe ») ; sur téléphone, les pastilles passent sous le titre au lieu de
+  sortir de la carte, et la référence ne se coupe plus en son milieu.
+* `[space_mon_espace]` — liste : les réservations annulées sont regroupées sous « Annulées », après
+  « Passées ». Elles restent toutes visibles.
+* `[space_mon_espace]` — détail d'une réservation annulée : un seul message au lieu de deux.
+* Réglages et installation : la clé d'API est obligatoire (elle n'est plus dite facultative).
+
+= 2.3.0 =
+* `[space_reservation]` et `[space_mon_espace]` — le client qui a ouvert son lien de connexion
+  reste reconnu pendant 2 heures en passant d'une page à l'autre du site : par le menu « Je
+  réserve », en revenant sur la page, dans un nouvel onglet, au retour du paiement par carte. Il
+  n'a plus à redemander un lien pour chaque nouvelle réservation.
+* Le lien de connexion disparaît de la barre d'adresse dès l'arrivée sur la page : il ne reste
+  ni dans l'historique, ni dans une adresse copiée ou mise en favori.
+* `[space_reservation]` — écran de fin (« Demande envoyée », « Paiement confirmé », « Demande
+  prise en compte ») : nouveau bouton « Nouvelle réservation ».
+* `[space_mon_espace]` — détail d'une réservation : nouveau bouton « + Nouvelle réservation »,
+  comme sur la liste.
+* `[space_mon_espace]` — nouveau bouton « Se déconnecter », sur la liste et sur le détail : à
+  utiliser sur un ordinateur partagé.
+* `[space_mon_espace]` — détail d'une réservation : chaque jour indique son créneau (« Matin »,
+  « Après-midi », « Journée », ou les heures de début et de fin pour une réservation à l'heure).
+* Lien de connexion expiré : le tunnel le dit et reste utilisable sans être connecté ;
+  `[space_mon_espace]` propose d'en redemander un.
+
+= 2.2.1 =
+* `[space_reservation]` — sur téléphone, au choix de l'espace, la pastille « Plus grande que votre
+  besoin » ne recouvre plus le prix : elle passe sous le nom de l'espace quand la place manque.
+* `[space_reservation]` — bloc « Déjà client ? » : le champ e-mail prend le style du tunnel (celui
+  du champ du code promo) et le libellé du bouton « Recevoir mon lien » tient sur une ligne ; sur un
+  écran étroit, le bouton passe sous le champ.
+
+= 2.2.0 =
+* Nouveau shortcode `[sresa affichage="barre"]` : une barre de réservation pour la page d'accueil,
+  dont le bouton ouvre la page de réservation avec la recherche déjà remplie.
+* Nouveau paramètre d'adresse `spr_type` : le type d'espace recherché.
+* `[space_reservation]` — le tunnel lit le type d'espace, la date, la durée et l'effectif dans
+  l'adresse de la page.
+* `[space_reservation]` — sur un écran de 360 px de large, le bouton « Appliquer » du code promo ne
+  dépasse plus de son cadre.
 
 = 2.1.0 =
 * Nombres à la française — les montants s'affichent désormais avec la virgule décimale et l'espace

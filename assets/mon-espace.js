@@ -23,6 +23,24 @@
   var root = document.getElementById('space-mon-espace-app');
   if (!root) return;
 
+  // (2.3.0) L'identité gardée d'une page à l'autre — window.SpaceIdentite (assets/identite.js, chargé
+  // AVANT ce fichier, le même que pour le tunnel). Sans lui (script absent d'une page servie par un
+  // cache ancien), ces trois fonctions retombent sur le comportement d'avant : le jeton ne vit que
+  // dans l'adresse de la page.
+  var identite = window.SpaceIdentite || null;
+  function jetonArrivee() {
+    if (identite) return identite.arrivee();
+    return new URLSearchParams(window.location.search).get('space_token') || null;
+  }
+  function lienIdentifie(url) {
+    if (identite) return identite.lien(url);
+    if (!state.token) return url;
+    return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'space_token=' + encodeURIComponent(state.token);
+  }
+  function oublierIdentite() {
+    if (identite) identite.oublier();
+  }
+
   // (30/08, module partagé) — window.SresaEspaceClientCore est chargé AVANT ce fichier (dépendance
   // wp_enqueue_script posée par s-pace-reservation.php), depuis le même fichier que la page autonome
   // S-RESA (portail.s-pace.fr/sresa/espace-client.js). Il porte désormais les deux gestes libre-
@@ -55,11 +73,37 @@
   };
   var LABELS_JOUR = { a_definir: 'À définir', definitif: 'Définitif' };
 
+  // (2.3.0) Le créneau d'UN jour, tel que GET /client/reservations/:id le sert (routes/espaceClient.js) :
+  // par jour, `unite_jour` (journee | demi_journee | heure, ou vide) et `jour_creneau` (matin |
+  // apres_midi, vide hors demi-journée) ; par réservation, `resa_unite_choisie`, `resa_heure_debut`,
+  // `resa_heure_fin` (« HH:MM »). Les heures n'existent QUE sur la réservation, pas sur le jour : elles
+  // ne sont écrites que pour un jour à l'heure d'une réservation elle-même à l'heure.
+  // Le créneau se lit PAR JOUR (une réservation peut mêler des matins et une journée entière) — la
+  // durée de la réservation ne remplace jamais celle d'un jour qui n'en porte pas.
+  // Valeur absente ou inconnue : '' (rien n'est écrit), jamais un mot deviné.
+  var LABELS_CRENEAU = { matin: 'Matin', apres_midi: 'Après-midi' };
+  function estHeure(texte) { return typeof texte === 'string' && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(texte); }
+  function libelleCreneauJour(j, d) {
+    if (!j) return '';
+    if (j.unite_jour === 'journee') return 'Journée';
+    if (j.unite_jour === 'demi_journee') {
+      return Object.prototype.hasOwnProperty.call(LABELS_CRENEAU, j.jour_creneau) ? LABELS_CRENEAU[j.jour_creneau] : 'Demi-journée';
+    }
+    if (j.unite_jour === 'heure') {
+      if (d && d.resa_unite_choisie === 'heure' && estHeure(d.resa_heure_debut) && estHeure(d.resa_heure_fin)) {
+        return d.resa_heure_debut + '–' + d.resa_heure_fin;
+      }
+      return '';
+    }
+    return '';
+  }
+
   var state = {
     vue: 'email', // email | envoye | liste | detail | erreur
     token: null,
     email: '',
     erreur: null,
+    info: null, // (2.3.0) message neutre de l'écran d'accueil (« Vous êtes déconnecté(e). »)
     loading: false,
     moi: null,
     reservations: [],
@@ -254,6 +298,7 @@
       '<div class="spme-title">Mon espace S-PACE</div>',
       '<p class="spme-text">Retrouvez vos réservations, leur statut et vos demandes d\'annulation. ',
       'Indiquez votre email, vous recevez un lien de connexion valable 2 heures — aucun mot de passe.</p>',
+      state.info ? h(['<div class="spme-banner spme-ok">', esc(state.info), '</div>']) : '',
       state.erreur ? h(['<div class="spme-banner spme-error">', esc(state.erreur), '</div>']) : '',
       '<div class="spme-identify-row">',
       '<input type="email" class="spme-email-input" placeholder="votre@email.fr" value="', esc(state.email), '">',
@@ -281,24 +326,41 @@
       '</div></div>']);
   }
 
-  // Lien vers le tunnel de réservation, IDENTIFIÉ : le token qui a ouvert cet espace (lien magique,
-  // valable 2 heures) est repassé en ?space_token= — tunnel.js le lit au chargement (même paramètre,
-  // même resoudreCompte() côté serveur) et le client n'a pas à redonner son email. Cf. réglage
-  // « URL de la page de réservation ».
+  // Lien vers le tunnel de réservation, IDENTIFIÉ. Cf. réglage « URL de la page de réservation ».
+  // (2.3.0) Le jeton n'est plus écrit dans ce lien quand il est rangé dans le navigateur et que le
+  // tunnel est sur le même site : le tunnel le relit lui-même (assets/identite.js). Il n'y est
+  // remis que si le rangement a échoué (navigation privée…) ou si le tunnel est sur un autre site —
+  // alors, comme avant, en ?space_token=, que tunnel.js lit au chargement.
   function lienNouvelleReservation() {
     if (!RESERVATION_URL) return null;
-    var sep = RESERVATION_URL.indexOf('?') >= 0 ? '&' : '?';
-    return RESERVATION_URL + sep + 'space_token=' + encodeURIComponent(state.token);
+    return lienIdentifie(RESERVATION_URL);
+  }
+
+  // (2.3.0) Les deux boutons de l'espace ouvert, les MÊMES sur la liste et sur le détail d'une
+  // réservation : « + Nouvelle réservation » (si la page de réservation est réglée) et « Se déconnecter ».
+  function renderBoutonsSession() {
+    var lienResa = lienNouvelleReservation();
+    return h(['<div class="spme-session">',
+      lienResa ? h(['<a class="spme-btn spme-primary spme-btn-nouvelle" href="', esc(lienResa), '">+ Nouvelle réservation</a>']) : '',
+      '<button class="spme-btn spme-ghost spme-btn-deconnexion">Se déconnecter</button>',
+      '</div>']);
+  }
+
+  // (2.4.0) Une réservation est ANNULÉE quand son état le dit (`statut_reservation` = annulee) ou que
+  // son annulation est prononcée (`statut_annulation` = annulee_client | annulee_interne). Une DEMANDE
+  // d'annulation en cours (demande_annulation_client) n'est pas une annulation : la réservation tient.
+  function estAnnulee(r) {
+    return !!r && (r.statut_reservation === 'annulee'
+      || r.statut_annulation === 'annulee_client' || r.statut_annulation === 'annulee_interne');
   }
 
   function renderListe() {
-    var lienResa = lienNouvelleReservation();
     var entete = h(['<div class="spme-header">',
       '<div>',
       '<div class="spme-title">Mes réservations</div>',
       state.moi && state.moi.raison_sociale ? h(['<div class="spme-sub">', esc(state.moi.raison_sociale), '</div>']) : '',
       '</div>',
-      lienResa ? h(['<a class="spme-btn spme-primary" href="', esc(lienResa), '">+ Nouvelle réservation</a>']) : '',
+      renderBoutonsSession(),
       '</div>']);
     // Erreur venue du détail (ex. réservation devenue inaccessible) : affichée ici puis effacée,
     // pour ne pas la répéter à chaque retour sur la liste.
@@ -310,17 +372,27 @@
         '<p class="spme-text">Aucune réservation trouvée pour ce compte.</p></div>']);
     }
 
+    // (2.4.0) Une réservation ANNULÉE ne porte plus qu'UNE pastille — « Annulée par notre équipe » si
+    // c'est l'équipe qui l'a annulée, « Annulée » sinon — au lieu de deux (« Annulée » puis « Annulée
+    // (par notre équipe) »), dont la seconde sortait de la carte sur téléphone. Les autres réservations
+    // gardent leurs pastilles d'avant (état, puis « Demande d'annulation en cours » le cas échéant).
+    // La référence est dans son propre élément : elle ne se coupe pas en son milieu (mon-espace.css).
     function ligneResa(r) {
-      var badgeAnnul = r.statut_annulation && LABELS_ANNULATION[r.statut_annulation]
-        ? h(['<span class="spme-badge spme-badge-warn">', esc(LABELS_ANNULATION[r.statut_annulation]), '</span>']) : '';
+      var pastilles;
+      if (estAnnulee(r)) {
+        var parEquipe = r.statut_annulation === 'annulee_interne';
+        pastilles = h(['<span class="spme-badge spme-badge-warn spme-badge-annulee" data-par="', parEquipe ? 'equipe' : 'autre', '">',
+          parEquipe ? 'Annulée par notre équipe' : 'Annulée', '</span>']);
+      } else {
+        pastilles = h(['<span class="spme-badge">', esc(LABELS_RESERVATION[r.statut_reservation] || r.statut_reservation), '</span>',
+          r.statut_annulation && LABELS_ANNULATION[r.statut_annulation]
+            ? h(['<span class="spme-badge spme-badge-warn">', esc(LABELS_ANNULATION[r.statut_annulation]), '</span>']) : '']);
+      }
       return h(['<div class="spme-resa-row" data-id="', r.id, '">',
         '<div class="spme-resa-main">',
-        '<div class="spme-resa-titre">', esc(r.espace_nom || 'Réservation'), ' — ', esc(r.numero_devis || ('#' + r.id)), '</div>',
+        '<div class="spme-resa-titre">', esc(r.espace_nom || 'Réservation'), ' — <span class="spme-resa-ref">', esc(r.numero_devis || ('#' + r.id)), '</span></div>',
         '<div class="spme-resa-dates">', esc(periodeLabel(r)), '</div></div>',
-        '<div class="spme-resa-statuts">',
-        '<span class="spme-badge">', esc(LABELS_RESERVATION[r.statut_reservation] || r.statut_reservation), '</span>',
-        badgeAnnul,
-        '</div></div>']);
+        '<div class="spme-resa-statuts">', pastilles, '</div></div>']);
     }
 
     // Ordre : plus proche au plus lointain, passées à part (même tri que
@@ -328,16 +400,21 @@
     // est_passee calculé côté SQL sur CURRENT_DATE, jamais new Date() ici, cf. piège UTC+2 pg). "À
     // venir" inclut les réservations en cours, triées du plus proche au plus lointain ; "Passées",
     // séparées, du plus récent au plus ancien.
-    var aVenir = state.reservations.filter(function (r) { return !r.est_passee; })
+    // (2.4.0) Les réservations ANNULÉES ont leur propre groupe, après « Passées » : elles ne sont plus
+    // rangées sous « À venir » (ni sous « Passées »). Elles restent TOUTES visibles et s'ouvrent comme
+    // les autres ; de la plus récente à la plus ancienne.
+    var aVenir = state.reservations.filter(function (r) { return !estAnnulee(r) && !r.est_passee; })
       .sort(function (a, b) { return a.premier_jour < b.premier_jour ? -1 : 1; });
-    var passees = state.reservations.filter(function (r) { return r.est_passee; })
+    var passees = state.reservations.filter(function (r) { return !estAnnulee(r) && r.est_passee; })
       .sort(function (a, b) { return a.dernier_jour > b.dernier_jour ? -1 : 1; });
+    var annulees = state.reservations.filter(estAnnulee)
+      .sort(function (a, b) { return a.premier_jour > b.premier_jour ? -1 : 1; });
 
-    function section(titre, liste) {
-      return liste.length ? h(['<h3 class="spme-section-titre">', titre, '</h3>', liste.map(ligneResa).join('')]) : '';
+    function section(titre, liste, groupe) {
+      return liste.length ? h(['<h3 class="spme-section-titre" data-groupe="', groupe, '">', titre, '</h3>', liste.map(ligneResa).join('')]) : '';
     }
 
-    var lignes = section('À venir', aVenir) + section('Passées', passees);
+    var lignes = section('À venir', aVenir, 'a-venir') + section('Passées', passees, 'passees') + section('Annulées', annulees, 'annulees');
 
     return h(['<div class="spme-card">', entete, erreurHtml, '<div class="spme-resa-list">', lignes, '</div></div>']);
   }
@@ -470,12 +547,24 @@
       ? window.SresaEspaceClientCore.motifEffectifIndisponible(d) : null;
     var motifJourSuppr = core && typeof window.SresaEspaceClientCore.motifJourSuppressionIndisponible === 'function'
       ? window.SresaEspaceClientCore.motifJourSuppressionIndisponible(d) : null;
+    // (2.4.0) UN SEUL encadré à la fois. Pour une réservation annulée, ou dont l'annulation est
+    // demandée, les deux motifs disent la même chose deux fois de suite (« … Appelez-nous » puis la
+    // variante « … vous ne pouvez pas supprimer un jour en ligne ») : seul le premier, celui de la
+    // réservation entière, est affiché. Deux motifs au texte identique n'en font qu'un. Aucun texte
+    // n'est changé : ils viennent du cœur partagé, tels quels. Hors de ce cas (tarif non remboursable,
+    // commande partie…), les deux motifs, qui ne disent pas la même chose, restent affichés.
+    if (motifEffectif && motifJourSuppr
+      && (d.statut_annulation !== 'active' || d.statut_reservation === 'annulee' || motifEffectif.texte === motifJourSuppr.texte)) {
+      motifJourSuppr = null;
+    }
 
     var jours = (d.jours || []).map(function (j) {
       var valeur = j.nombre_personnes_definitif != null ? j.nombre_personnes_definitif : j.nombre_personnes_devis;
       var peutSupprimerCeJour = core && window.SresaEspaceClientCore.jourSupprimable(d, j);
       var afficherBoutonSuppr = peutSupprimerCeJour && !(state.jourSupprConfirm && state.jourSupprConfirm.jourId === j.id);
-      return h(['<div class="spme-jour-row"><span>', esc(formatDateFr(j.date_jour)), '</span>',
+      var creneau = libelleCreneauJour(j, d);
+      return h(['<div class="spme-jour-row"><span>', esc(formatDateFr(j.date_jour)),
+        creneau ? h([' — <span class="spme-jour-creneau">', esc(creneau), '</span>']) : '', '</span>',
         '<span>', esc(valeur), ' pers.</span>',
         '<span class="spme-badge spme-badge-sm">', esc(LABELS_JOUR[j.statut_jour] || j.statut_jour || ''), '</span>',
         '</div>',
@@ -514,7 +603,10 @@
     }
 
     return h(['<div class="spme-card">',
+      '<div class="spme-header spme-header-detail">',
       '<button class="spme-btn spme-ghost spme-btn-retour">← Mes réservations</button>',
+      renderBoutonsSession(),
+      '</div>',
       '<div class="spme-title" style="margin-top:12px;">', esc(d.espace_nom || 'Réservation'), '</div>',
       '<div class="spme-sub">', esc(d.numero_devis || ('#' + d.id)), '</div>',
       state.erreur ? h(['<div class="spme-banner spme-error">', esc(state.erreur), '</div>']) : '',
@@ -556,6 +648,9 @@
       state.amenagementJourId = null; state.amenagementApercu = null; state.amenagementMsg = null;
       render();
     };
+
+    var deconnexion = root.querySelector('.spme-btn-deconnexion');
+    if (deconnexion) deconnexion.onclick = doDeconnexion;
 
     var motif = root.querySelector('.spme-motif');
     if (motif) motif.onchange = function (e) { state.annulationMotif = e.target.value; };
@@ -616,6 +711,7 @@
     state.email = email;
     state.loading = true;
     state.erreur = null;
+    state.info = null;
     render();
 
     api('/client/demander-lien', { method: 'POST', body: JSON.stringify({ email: email, redirect_url: RETURN_URL }) })
@@ -630,6 +726,39 @@
       });
   }
 
+  // (2.3.0) Le serveur refuse le jeton (401 : invalide, expiré, révoqué) : il est oublié partout —
+  // stockage du navigateur, adresse, mémoire de la page — et l'écran redevient celui d'un visiteur
+  // non connecté, avec le motif écrit. Vrai si c'était un refus du jeton.
+  function jetonRefuse(err) {
+    if (!err || err.status !== 401) return false;
+    oublierIdentite();
+    state.token = null;
+    state.moi = null;
+    state.reservations = [];
+    state.detail = null;
+    state.vue = 'erreur';
+    state.erreur = 'Votre lien de connexion est invalide ou a expiré (validité : 2 heures). Redemandez-en un.';
+    return true;
+  }
+
+  // (2.3.0) « Se déconnecter » : le jeton quitte ce navigateur (stockage, adresse, page). Sur un
+  // poste partagé, c'est ce qui empêche le suivant de retrouver l'espace ouvert. Le lien reçu par
+  // courriel, lui, reste valable jusqu'à ses 2 heures : seul le serveur pourrait l'annuler.
+  function doDeconnexion() {
+    oublierIdentite();
+    state.token = null;
+    state.moi = null;
+    state.reservations = [];
+    state.detail = null;
+    state.erreur = null;
+    state.annulationEnvoyee = null; state.annulationMotif = ''; state.jourSupprConfirm = null;
+    state.pausesJourId = null; state.pausesListe = null; state.pauseAjoutConfirm = null; state.pauseRetraitConfirm = null;
+    state.amenagementJourId = null; state.amenagementApercu = null; state.amenagementMsg = null;
+    state.info = 'Vous êtes déconnecté(e).';
+    state.vue = 'email';
+    render();
+  }
+
   function chargerEspace() {
     state.vue = 'chargement';
     render();
@@ -641,10 +770,10 @@
       state.vue = 'liste';
       render();
     }).catch(function (err) {
-      state.vue = 'erreur';
-      state.erreur = err.status === 401
-        ? 'Ce lien de connexion est invalide ou a expiré (validité : 2 heures). Redemandez-en un.'
-        : (err.message || 'Erreur de chargement.');
+      if (!jetonRefuse(err)) {
+        state.vue = 'erreur';
+        state.erreur = err.message || 'Erreur de chargement.';
+      }
       render();
     });
   }
@@ -666,8 +795,10 @@
       state.vue = 'detail';
       render();
     }).catch(function (err) {
-      state.vue = 'liste';
-      state.erreur = err.message;
+      if (!jetonRefuse(err)) {
+        state.vue = 'liste';
+        state.erreur = err.message;
+      }
       render();
     });
   }
@@ -684,7 +815,7 @@
       render();
     }).catch(function (err) {
       state.loading = false;
-      state.erreur = err.message;
+      if (!jetonRefuse(err)) state.erreur = err.message;
       render();
     });
   }
@@ -862,10 +993,11 @@
 
   // ===================== INIT =====================
   function init() {
-    var params = new URLSearchParams(window.location.search);
-    var tokenFromUrl = params.get('space_token');
-    if (tokenFromUrl) {
-      state.token = tokenFromUrl;
+    // (2.3.0) Le jeton de l'adresse (lien du courriel, ancien lien) ou, à défaut, celui que le
+    // navigateur garde depuis moins de 2 heures (assets/identite.js).
+    var jeton = jetonArrivee();
+    if (jeton) {
+      state.token = jeton;
       chargerEspace();
       return;
     }

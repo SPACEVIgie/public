@@ -53,6 +53,22 @@
   var root = document.getElementById('space-reservation-app');
   if (!root) return;
 
+  // (2.3.0) L'identité gardée d'une page à l'autre — window.SpaceIdentite (assets/identite.js, chargé
+  // AVANT ce fichier, le même que pour [space_mon_espace]). Sans lui (script absent d'une page servie
+  // par un cache ancien), ces fonctions retombent sur le comportement d'avant : le jeton ne vit que
+  // dans l'adresse de la page.
+  var identite = window.SpaceIdentite || null;
+  function lienIdentifie(url) {
+    if (identite) return identite.lien(url);
+    if (!state.token) return url;
+    return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'space_token=' + encodeURIComponent(state.token);
+  }
+  // (2.4.0) La MÊME fonction que dans assets/mon-espace.js : l'identité mémorisée quitte ce
+  // navigateur (stockage, adresse, page). Aucun appel au serveur.
+  function oublierIdentite() {
+    if (identite) identite.oublier();
+  }
+
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
   // (29/08, refonte modale pause) — minuteur du bandeau « Annulé » après ajout/modification d'une
@@ -69,6 +85,9 @@
     config: null,
     search: { date: '', unite: 'journee', demiPeriode: 'matin', heureDebut: '', heureFin: '', typeReservation: 'salle_reunion', capaciteMin: '' },
     disponibilite: null,
+    // (C3) Avis sur les paramètres d'adresse ignorés ou remplacés à l'arrivée (clés de
+    // AVIS_ADRESSE) : affichés au-dessus de l'écran, effacés à la recherche suivante.
+    avisAdresse: [],
     // (01/09, lot D court) -- dates AU-DELA de state.search.date : {key, date, unite, demiPeriode}.
     // Vide par defaut -> tunnel strictement mono-date, aucun changement de comportement (§ mono-date
     // inchange). Des qu'une entree est ajoutee, le tunnel bascule en mode devis multi-dates (voir
@@ -97,6 +116,9 @@
     token: null,
     identifie: false,
     identiteInfo: null,
+    // (2.3.0) Dit au client que le jeton gardé ou reçu a été refusé par le serveur (401) : il
+    // continue comme visiteur, et sait pourquoi il n'est plus reconnu.
+    avisConnexion: null,
     optionsPaiement: null,
     modePaiement: 'devis',
     nonRemboursable: false, // NANR (29/08) : opt-in, jamais coche par defaut
@@ -867,6 +889,11 @@
     else if (state.step === 7) body = renderStepPaiementStripe();
 
     var errorHtml = state.error ? h(['<div class="spr-banner spr-error">', esc(state.error), '</div>']) : '';
+    // (2.3.0) Jeton refusé par le serveur : dit tant que le client n'est pas reconnu, jusqu'à l'envoi.
+    var avisConnexionHtml = (state.avisConnexion && !state.identifie && state.step < 6)
+      ? h(['<div class="spr-banner spr-info spr-avis-connexion" role="status">', esc(state.avisConnexion), '</div>']) : '';
+    // (C3) Une valeur de l'adresse ignorée ou remplacée se DIT, aux étapes Recherche et Salle.
+    var avisHtml = (state.step <= 2 && state.avisAdresse && state.avisAdresse.length) ? renderAvisAdresse() : '';
 
     // (29/08, refonte modale pause) — la modale d'ajout/modif et le bandeau d'annulation sont
     // rendus ICI, en dehors de renderStepOptions() : root.innerHTML est réécrit en entier à
@@ -878,7 +905,7 @@
       '<button type="button" class="spr-btn spr-ghost" id="spr-pause-undo-btn">Annuler</button>',
       '</div>']) : '';
 
-    root.innerHTML = (state.step < 6 || state.step === 7 ? stepsHtml : '') + errorHtml + body + undoHtml + modalHtml;
+    root.innerHTML = (state.step < 6 || state.step === 7 ? stepsHtml : '') + errorHtml + avisConnexionHtml + avisHtml + body + undoHtml + modalHtml;
     bindEvents();
   }
 
@@ -901,8 +928,10 @@
     if (/\/espace-client\/?$/.test(ESPACE_CLIENT_URL)) {
       return ESPACE_CLIENT_URL.replace(/\/$/, '') + '/' + encodeURIComponent(state.token);
     }
-    var sep = ESPACE_CLIENT_URL.indexOf('?') >= 0 ? '&' : '?';
-    return ESPACE_CLIENT_URL + sep + 'space_token=' + encodeURIComponent(state.token);
+    // (2.3.0) Page du site portant [space_mon_espace] : le jeton n'est plus écrit dans le lien quand
+    // il est rangé dans le navigateur et que la page est sur le même site (elle le relit elle-même) ;
+    // sinon il y est remis en ?space_token=, comme avant.
+    return lienIdentifie(ESPACE_CLIENT_URL);
   }
 
   // Badge « ✓ Connecté », REUTILISÉ par renderIdentifyPrompt() (étapes 1, 2, 3) ET par
@@ -915,6 +944,9 @@
       // identifié via le cookie space_client seul (portail S-CLIENT) n'en a pas ici, cf. §
       // urlEspaceClientAvecToken ci-dessus — pas de lien plutôt qu'un lien qui perdrait le token.
       state.token ? h([' <a class="spr-manage-link" href="', esc(urlEspaceClientAvecToken()), '" target="_blank" rel="noopener">Gérer mes réservations</a>']) : '',
+      // (2.4.0) « Se déconnecter », comme dans « mon espace ». Même condition que le lien ci-dessus :
+      // sans jeton en poche (client reconnu par le seul cookie du portail), il n'y a rien à oublier ici.
+      state.token ? ' <button type="button" class="spr-deconnexion" id="spr-btn-deconnexion">Se déconnecter</button>' : '',
       '</div>']);
   }
 
@@ -1401,7 +1433,7 @@
     var heure = document.getElementById('spr-pause-heure').value;
     if (!formule) { state.error = 'Choisissez une formule.'; render(); return; }
     if (!effectif || effectif < 1) { state.error = formule.unite_facturation === 'forfait' ? 'Indiquez un nombre de lots valide.' : 'Indiquez un effectif valide.'; render(); return; }
-    if (!heure) { state.error = 'Choisissez une heure pour la pause.'; render(); return; }
+    if (!renseigne(heure)) { refusContact('Choisissez une heure pour la pause.', 'spr-pause-heure'); return; }
     state.error = null;
 
     var uniteMot = formule.unite_facturation === 'forfait' ? 'lot(s)' : 'pers.';
@@ -1944,6 +1976,13 @@
     // compte renvoyé par le serveur, l'équipe revient vers lui.
     // (31/08, §6) — badge/lien à toutes les étapes, y compris la confirmation finale.
     var chip = state.identifie ? renderConnectedChip() : '';
+    // (2.3.0) « Nouvelle réservation » : rouvre le tunnel à sa première étape. Le client identifié le
+    // reste (assets/identite.js) ; le jeton n'est écrit dans ce lien que s'il n'a pas pu être rangé
+    // dans le navigateur. Jusqu'ici cet écran n'offrait aucune suite : il fallait repasser par le
+    // menu du site, qui faisait perdre l'identité.
+    var encore = h(['<div class="spr-actions spr-confirm-actions">',
+      '<a class="spr-btn spr-primary spr-btn-nouvelle" href="', esc(lienIdentifie(PAGE_URL)), '">Nouvelle réservation</a>',
+      '</div>']);
     if (state.aRevoir) {
       return chip + h(['<div class="spr-card spr-confirm-box">',
         '<div class="spr-confirm-icon">⏳</div>',
@@ -1951,6 +1990,7 @@
         '<div class="spr-subtitle">', esc(state.messageClient || 'Votre demande a bien été prise en compte. Notre équipe revient vers vous très vite pour la confirmer.'),
         r && r.reservation && r.reservation.numero_devis ? h([' Référence : ', esc(r.reservation.numero_devis), '.']) : '',
         '</div>',
+        encore,
         '</div>']);
     }
     var paye = r && r.reservation && (r.reservation.statut_paiement === 'paye' || state.modePaiement === 'en_ligne');
@@ -1960,6 +2000,7 @@
       '<div class="spr-subtitle">Référence : ', esc(r && r.reservation ? r.reservation.numero_devis : ''), '. ',
       paye ? 'Votre réservation est confirmée.' : 'Vous recevrez une confirmation par email très prochainement.',
       ' Un email vous a été adressé.</div>',
+      encore,
       '</div>']);
   }
 
@@ -1996,6 +2037,8 @@
     // (renderIdentifyPrompt est repris à ces trois endroits) — câblé une seule fois ici, hors du
     // if/else par étape ci-dessous, plutôt que dupliqué dans chaque branche.
     if (byId('spr-btn-identify')) byId('spr-btn-identify').onclick = doIdentify;
+    // (2.4.0) « Se déconnecter » du bandeau « Connecté » (étapes 1 à 4) — même motif : câblé une fois.
+    if (byId('spr-btn-deconnexion')) byId('spr-btn-deconnexion').onclick = doDeconnexion;
 
     // (29/08, refonte modale pause) — bandeau d'annulation et modale rendus HORS du if/else par
     // étape (même motif que le bouton d'identification ci-dessus) : la modale ne s'ouvre qu'à
@@ -2050,6 +2093,7 @@
       if (byId('spr-btn-rechercher')) byId('spr-btn-rechercher').onclick = function () {
         state.nanrResetNotice = state.nonRemboursable;
         state.nonRemboursable = false;
+        state.avisAdresse = [];
         lancerRecherche();
       };
     } else if (state.step === 2) {
@@ -2130,10 +2174,14 @@
             return;
           }
           if (state.contact.type === 'professionnel') {
-            if (!/^\d{14}$/.test(state.contact.siret || '')) {
+            // (2.4.0) Le SIRET se lit APRÈS trim() : des espaces autour ne font plus refuser 14
+            // chiffres justes, et c'est la valeur sans ces espaces qui part au serveur.
+            var siretSaisi = String(state.contact.siret == null ? '' : state.contact.siret).trim();
+            if (!/^\d{14}$/.test(siretSaisi)) {
               refusContact('Le SIRET doit comporter 14 chiffres.', 'spr-c-siret');
               return;
             }
+            state.contact.siret = siretSaisi;
             // (09/11/2026, 2.0.5) Le message de ce groupe est celui d'avant, MOT POUR MOT : ces
             // trois champs etaient deja obligatoires. Ce qui change est `renseigne()` a la place
             // de la verite JavaScript (`'   '` passait), et le focus sur le PREMIER des trois qui
@@ -2221,15 +2269,15 @@
     // (correctif 29/08) Retourne toujours une Promise résolue, y compris sur ces deux sorties
     // anticipées — doRecherche() est désormais chaînée par init() (reprise après identification,
     // ci-dessous) : un appelant qui fait .then() dessus ne doit jamais tomber sur `undefined`.
-    if (!s.date || !s.capaciteMin) {
-      state.error = 'Merci de renseigner une date et un effectif.';
-      render();
+    // (2.4.0, PLAN 1.752) « Renseigné » = non blanc après trim(), pas la vérité JavaScript d'une
+    // chaîne (' ' est vraie) ; le focus se pose APRÈS render(), sur le premier champ qui manque.
+    if (!renseigne(s.date) || !renseigne(s.capaciteMin)) {
+      refusContact('Merci de renseigner une date et un effectif.', !renseigne(s.date) ? 'spr-date' : 'spr-capacite');
       return Promise.resolve();
     }
     var estHeure = s.unite === 'heure';
-    if (estHeure && (!s.heureDebut || !s.heureFin)) {
-      state.error = 'Merci de renseigner une heure de début et de fin.';
-      render();
+    if (estHeure && (!renseigne(s.heureDebut) || !renseigne(s.heureFin))) {
+      refusContact('Merci de renseigner une heure de début et de fin.', !renseigne(s.heureDebut) ? 'spr-heure-debut' : 'spr-heure-fin');
       return Promise.resolve();
     }
     state.loading = true;
@@ -2328,14 +2376,13 @@
   // (dates, salle choisie) restait juste, mais l'écran revenait en arrière sans raison visible.
   function doRechercheMulti(conserverEtape) {
     var s = state.search;
-    if (!s.date || !s.capaciteMin) {
-      state.error = 'Merci de renseigner une date et un effectif.';
-      render();
+    if (!renseigne(s.date) || !renseigne(s.capaciteMin)) {
+      refusContact('Merci de renseigner une date et un effectif.', !renseigne(s.date) ? 'spr-date' : 'spr-capacite');
       return Promise.resolve();
     }
     var toutesDates = [{ date: s.date, unite: s.unite, demiPeriode: s.demiPeriode }].concat(state.datesSupp);
     for (var i = 0; i < toutesDates.length; i++) {
-      if (!toutesDates[i].date) {
+      if (!renseigne(toutesDates[i].date)) {
         state.error = 'Merci de renseigner toutes les dates ajoutées, ou de retirer celles qui sont vides.';
         render();
         return Promise.resolve();
@@ -2561,7 +2608,7 @@
 
   function doListeAttente() {
     var email = document.getElementById('spr-attente-email').value.trim();
-    if (!email) { state.error = 'Merci de renseigner votre email.'; render(); return; }
+    if (!email) { refusContact('Merci de renseigner votre email.', 'spr-attente-email'); return; }
     var s = state.search;
     var horaires = computeCreneauHoraires();
     api('/tunnel/liste-attente', {
@@ -2713,9 +2760,36 @@
     try { localStorage.removeItem(SNAPSHOT_KEY); } catch (e) { /* noop */ }
   }
 
+  // (2.4.0) « Se déconnecter » dans le tunnel. L'identité mémorisée est effacée par la même fonction
+  // que dans « mon espace » (oublierIdentite : stockage, adresse, page — aucun appel au serveur), puis
+  // l'écran redevient celui d'un visiteur : le bandeau « Connecté » disparaît, « Déjà client ? »
+  // revient. La recherche en cours (date, effectif, dates ajoutées, salle choisie, options, code,
+  // étape) n'est PAS perdue.
+  // 🔴 Les PRIX affichés, eux, étaient ceux du client (remises, tarif négocié) : s'il y en a à
+  // l'écran, la disponibilité est relue SANS jeton — une lecture, la même que le bouton
+  // « Rechercher » — pour que le visiteur ne voie pas, et ne se voie pas facturer autrement, un prix
+  // qui n'est plus le sien. Les modes de paiement réservés au client (crédit salle, facture fin de
+  // mois) retombent sur le devis, et l'étape Paiement redemande les siens au serveur.
+  function doDeconnexion() {
+    oublierIdentite();
+    state.token = null;
+    state.identifie = false;
+    state.identiteInfo = null;
+    state.avisConnexion = null;
+    state.error = null;
+    state.optionsPaiement = null;
+    if (state.modePaiement === 'credit_salle' || state.modePaiement === 'sur_facture') state.modePaiement = 'devis';
+    var prixAffiches = state.step >= 2 && state.step <= 4 && (state.disponibilite || state.disponibiliteMulti);
+    if (!prixAffiches) { render(); return Promise.resolve(); }
+    var promesse = state.datesSupp.length ? doRechercheMulti(true) : doRecherche(null, true);
+    return promesse.then(function () {
+      if (state.step === 4) chargerOptionsPaiement();
+    });
+  }
+
   function doIdentify() {
     var email = document.getElementById('spr-identify-email').value.trim();
-    if (!email) { state.error = 'Merci de renseigner votre email.'; render(); return; }
+    if (!email) { refusContact('Merci de renseigner votre email.', 'spr-identify-email'); return; }
     saveSnapshot();
 
     api('/client/demander-lien', { method: 'POST', body: JSON.stringify({ email: email, redirect_url: PAGE_URL }) })
@@ -2738,8 +2812,7 @@
   function doSiretLookup() {
     var siret = (state.contact.siret || '').replace(/\s/g, '');
     if (!/^\d{14}$/.test(siret)) {
-      state.error = 'Le SIRET doit comporter 14 chiffres.';
-      render();
+      refusContact('Le SIRET doit comporter 14 chiffres.', 'spr-c-siret');
       return;
     }
     state.error = null;
@@ -2772,8 +2845,12 @@
   // aucun second mécanisme créé ici). Un email qui ne correspond pas affiche le message dédié
   // (téléphone), sans jamais révéler quelles adresses existent réellement.
   function doSiretConnuEnvoyer() {
-    var email = (state.siretConnuEmail || '').trim();
-    if (!email) { state.error = 'Merci de renseigner votre email.'; render(); return; }
+    // (2.4.0) La valeur est relue sur le champ vivant : un clic direct sur le bouton, sans quitter le
+    // champ, ne déclenche pas forcément son onchange (même raison que pour le code promo).
+    var champEmail = document.getElementById('spr-siret-connu-email');
+    var email = String((champEmail ? champEmail.value : state.siretConnuEmail) || '').trim();
+    state.siretConnuEmail = email;
+    if (!email) { refusContact('Merci de renseigner votre email.', 'spr-siret-connu-email'); return; }
     state.error = null;
     state.siretConnuLoading = true;
     state.siretConnuMessage = null;
@@ -2879,7 +2956,8 @@
       // (30/08 soir) — la demande d'horaires anticipes voyage DANS le commentaire (aucune colonne
       // sresa_jours touchee par ce parcours) : elle atteint l'equipe via le meme canal deja lu au
       // mail de notification (notificationEquipeTunnel.js), sans creer un second mecanisme.
-      commentaire_general: [state.commentaire, texteHorairesAnticipes()].filter(Boolean).join('\n\n') || undefined,
+      // (2.4.0) Un commentaire fait d'espaces n'est pas un commentaire : il ne part pas.
+      commentaire_general: [String(state.commentaire == null ? '' : state.commentaire).trim(), texteHorairesAnticipes()].filter(Boolean).join('\n\n') || undefined,
       options: options,
     };
     if (!state.identifie) {
@@ -3080,6 +3158,9 @@
 
     state.stripe.confirmPayment({
       elements: state.stripeElements,
+      // (2.3.0) L'adresse de retour ne porte PAS le jeton (elle part chez Stripe, un tiers) : au
+      // retour d'une vérification bancaire avec redirection, le client est reconnu par le jeton
+      // rangé dans son navigateur (assets/identite.js).
       confirmParams: { return_url: PAGE_URL },
       redirect: 'if_required',
     }).then(function (result) {
@@ -3112,29 +3193,163 @@
     });
   }
 
+  // ===================== (C3) PARAMÈTRES D'ADRESSE =====================
+  // La barre d'accueil ([sresa affichage="barre"]) et le module d'une fiche ([space_disponibilite])
+  // ouvrent cette page avec la recherche dans l'adresse : spr_type, spr_date, spr_unite (et
+  // spr_creneau, ou spr_heure_debut et spr_heure_fin), spr_capacite, et spr_espace quand l'appelant
+  // vise un espace. Chaque valeur est contrôlée ; une valeur mal formée ou inconnue est IGNORÉE et
+  // un avis le dit — jamais un écran vide, jamais une valeur devinée lancée en recherche.
+  var UNITES_CONNUES = ['journee', 'demi_journee', 'heure'];
+  var TYPES_CONNUS = ['salle_reunion', 'bureau'];
+  var DELAI_CATALOGUE_MS = 6000;
+  var AVIS_ADRESSE = {
+    espace: 'L\'espace indiqué dans le lien n\'a pas été reconnu : tous les espaces disponibles vous sont proposés.',
+    espace_inconnu: 'L\'espace indiqué dans le lien n\'est pas réservable en ligne : tous les espaces disponibles vous sont proposés.',
+    type: 'Le type d\'espace indiqué dans le lien n\'a pas été reconnu : vérifiez le type d\'espace, puis lancez la recherche.',
+    date: 'La date indiquée dans le lien n\'est pas valide : choisissez une date, puis lancez la recherche.',
+    unite: 'La durée indiquée dans le lien n\'a pas été reconnue : vérifiez la durée, puis lancez la recherche.',
+    unite_type: 'La durée indiquée dans le lien n\'est pas proposée pour ce type d\'espace : vérifiez la durée, puis lancez la recherche.',
+    creneau: 'La période indiquée dans le lien n\'a pas été reconnue : choisissez matin ou après-midi, puis lancez la recherche.',
+    heure: 'Les heures indiquées dans le lien ne sont pas valides : indiquez une heure de début et une heure de fin, puis lancez la recherche.',
+    capacite: 'L\'effectif indiqué dans le lien n\'est pas valide : indiquez le nombre de personnes, puis lancez la recherche.',
+  };
+
+  function dateAdresseValide(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    if (!m) return false;
+    var d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+  }
+
+  // Lecture CONTRÔLÉE des paramètres d'adresse — les mêmes formes que Sresa_Parametres::adresse()
+  // (PHP). Rend { espace, type, date, unite, creneau, heureDebut, heureFin, capacite } (null = absent
+  // ou ignoré) et `avis`, la liste des valeurs ignorées. Un paramètre absent ou vide n'est pas un avis.
+  function lireParametresAdresse(params) {
+    var lu = { espace: null, type: null, date: null, unite: null, creneau: null, heureDebut: null, heureFin: null, capacite: null, avis: [] };
+    var brut = function (nom) { var v = params.get(nom); return v == null ? '' : String(v).trim(); };
+    var noter = function (cle) { if (lu.avis.indexOf(cle) < 0) lu.avis.push(cle); };
+    var v = brut('spr_espace');
+    if (v) { if (/^[A-Za-z0-9_-]{1,20}$/.test(v)) lu.espace = v; else noter('espace'); }
+    v = brut('spr_type');
+    if (v) {
+      if (v === 'salle') v = 'salle_reunion'; // le nom public du catalogue
+      if (TYPES_CONNUS.indexOf(v) >= 0) lu.type = v; else noter('type');
+    }
+    v = brut('spr_date');
+    if (v) { if (dateAdresseValide(v)) lu.date = v; else noter('date'); }
+    v = brut('spr_unite');
+    if (v) { if (UNITES_CONNUES.indexOf(v) >= 0) lu.unite = v; else noter('unite'); }
+    v = brut('spr_creneau');
+    if (v) { if (v === 'matin' || v === 'apres_midi') lu.creneau = v; else noter('creneau'); }
+    v = brut('spr_heure_debut');
+    if (v) { if (/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) lu.heureDebut = v; else noter('heure'); }
+    v = brut('spr_heure_fin');
+    if (v) { if (/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) lu.heureFin = v; else noter('heure'); }
+    v = brut('spr_capacite');
+    if (v) { if (/^\d{1,4}$/.test(v) && Number(v) >= 1) lu.capacite = String(Number(v)); else noter('capacite'); }
+    return lu;
+  }
+
+  // Contrôle contre ce que l'API CONNAÎT (GET /tunnel/catalogue), quand elle a répondu :
+  //   - spr_espace doit être le code d'un espace réservable ; son type l'emporte alors sur spr_type
+  //     (spr_type n'est qu'un repli) ; sinon le code est ignoré, avec un avis ;
+  //   - spr_unite doit être proposée par au moins un espace réservable du type retenu ; sinon elle
+  //     est remplacée par la première proposée, avec un avis, et la recherche n'est pas lancée.
+  // Catalogue absent (panne, délai) : rien n'est contrôlé ici, la lecture reste ce qu'elle est.
+  function controlerAvecCatalogue(lu, catalogue) {
+    if (!catalogue || !Array.isArray(catalogue.espaces)) return lu;
+    var reservables = catalogue.espaces.filter(function (e) { return e && e.reservable === true; });
+    if (lu.espace) {
+      var vise = reservables.filter(function (e) { return String(e.code) === lu.espace; })[0];
+      if (vise && TYPES_CONNUS.indexOf(vise.type_reservation) >= 0) {
+        lu.type = vise.type_reservation;
+      } else {
+        lu.espace = null;
+        if (lu.avis.indexOf('espace_inconnu') < 0) lu.avis.push('espace_inconnu');
+      }
+    }
+    if (lu.unite) {
+      var type = lu.type || state.search.typeReservation;
+      var proposees = {};
+      reservables.forEach(function (e) {
+        if (e.type_reservation !== type) return;
+        (Array.isArray(e.unites_proposees) ? e.unites_proposees : []).forEach(function (u) { proposees[u] = true; });
+      });
+      var offertes = UNITES_CONNUES.filter(function (u) { return proposees[u] === true; });
+      if (offertes.length && offertes.indexOf(lu.unite) < 0) {
+        lu.unite = offertes[0];
+        if (lu.avis.indexOf('unite_type') < 0) lu.avis.push('unite_type');
+      }
+    }
+    return lu;
+  }
+
+  // Pose la lecture dans l'état de la recherche. Seules les valeurs retenues y entrent.
+  function appliquerParametresAdresse(lu) {
+    var s = state.search;
+    if (lu.type) s.typeReservation = lu.type;
+    if (lu.date) s.date = lu.date;
+    if (lu.unite) s.unite = lu.unite;
+    if (lu.creneau) s.demiPeriode = lu.creneau === 'apres_midi' ? 'apresmidi' : 'matin';
+    if (lu.heureDebut) s.heureDebut = lu.heureDebut;
+    if (lu.heureFin) s.heureFin = lu.heureFin;
+    if (lu.capacite) s.capaciteMin = lu.capacite;
+    state.avisAdresse = lu.avis.slice();
+  }
+
+  // La recherche part seule quand la date et l'effectif sont là (un espace n'est plus exigé), que
+  // les heures précises ont leurs deux heures, et qu'AUCUNE valeur de la recherche n'a été ignorée
+  // ou remplacée — un code d'espace non reconnu n'empêche rien : il n'est qu'une préférence.
+  function rechercheAdressePrete(lu) {
+    var bloquants = lu.avis.filter(function (cle) { return cle !== 'espace' && cle !== 'espace_inconnu'; });
+    if (bloquants.length) return false;
+    var s = state.search;
+    if (!lu.date || !lu.capacite) return false;
+    if (s.unite === 'heure' && (!s.heureDebut || !s.heureFin)) return false;
+    return true;
+  }
+
+  function renderAvisAdresse() {
+    return state.avisAdresse.map(function (cle) {
+      return AVIS_ADRESSE[cle] ? h(['<div class="spr-banner spr-info sresa-avis-adresse" role="status">', esc(AVIS_ADRESSE[cle]), '</div>']) : '';
+    }).join('');
+  }
+
+  // GET /tunnel/catalogue, borné dans le temps : le catalogue, ou null — jamais une attente sans fin.
+  function lireCatalogueBorne() {
+    return new Promise(function (resolve) {
+      var fini = false;
+      var rendre = function (valeur) { if (fini) return; fini = true; resolve(valeur); };
+      setTimeout(function () { rendre(null); }, DELAI_CATALOGUE_MS);
+      api('/tunnel/catalogue').then(function (data) { rendre(data || null); }).catch(function () { rendre(null); });
+    });
+  }
+
   // ===================== INIT =====================
   function init() {
     var params = new URLSearchParams(window.location.search);
-    var tokenFromUrl = params.get('space_token');
+    // (2.3.0) Deux lectures, à ne pas confondre : `jetonAdresse` = le client ARRIVE par un lien
+    // (courriel, ancien lien) ; `jetonConnu` = le jeton à utiliser, celui de l'adresse ou, à défaut,
+    // celui que le navigateur garde depuis moins de 2 heures. `params` est lu AVANT : identite.arrivee()
+    // retire le jeton de l'adresse affichée.
+    var jetonAdresse = params.get('space_token');
+    var jetonConnu = identite ? identite.arrivee() : jetonAdresse;
 
     // (1.5.0) Préremplissage depuis [space_disponibilite] — spr_espace/spr_date/spr_unite/
     // spr_creneau/spr_heure_debut/spr_heure_fin/spr_capacite. Additif : en leur absence, état
     // initial inchangé (étape 1 vide, comme avant). spr_creneau arrive au format serveur
     // ('apres_midi') ; converti au format interne du sélecteur ('apresmidi', cf. renderStepRecherche).
-    var prefillEspaceCode = params.get('spr_espace');
-    var prefillDate = params.get('spr_date');
-    if (prefillDate) state.search.date = prefillDate;
-    if (params.get('spr_unite')) state.search.unite = params.get('spr_unite');
-    if (params.get('spr_creneau')) state.search.demiPeriode = params.get('spr_creneau') === 'apres_midi' ? 'apresmidi' : 'matin';
-    if (params.get('spr_heure_debut')) state.search.heureDebut = params.get('spr_heure_debut');
-    if (params.get('spr_heure_fin')) state.search.heureFin = params.get('spr_heure_fin');
-    if (params.get('spr_capacite')) state.search.capaciteMin = params.get('spr_capacite');
-    var pretAPreremplir = !!(prefillEspaceCode && prefillDate && state.search.capaciteMin);
+    // (C3) spr_type s'y ajoute ; chaque valeur est contrôlée (lireParametresAdresse), puis vérifiée
+    // contre le catalogue de l'API quand un code d'espace ou une durée est donné (ci-dessous).
+    var adresse = lireParametresAdresse(params);
+    appliquerParametresAdresse(adresse);
 
     var afterConfig = function () {
-      if (tokenFromUrl) {
-        state.token = tokenFromUrl;
-        var snap = consumeSnapshot();
+      if (jetonConnu) {
+        state.token = jetonConnu;
+        // La saisie mise de côté avant une demande de lien ne se reprend qu'au RETOUR par ce lien
+        // (jeton dans l'adresse) — pas à chaque page ouverte par un client déjà reconnu.
+        var snap = jetonAdresse ? consumeSnapshot() : null;
         if (snap) {
           Object.assign(state, {
             search: snap.search, selectedEspaceId: snap.selectedEspaceId,
@@ -3212,28 +3427,55 @@
         // GET /client/moi?token=) plutôt que d'en écrire un troisième. Couvre indifféremment le
         // lien envoyé depuis le bandeau du tunnel et celui envoyé depuis l'espace client (bouton
         // « + Nouvelle réservation », qui repasse aussi ?space_token= vers cette même page).
+        // (2.3.0) Un client gardé en mémoire arrive désormais aussi par la barre d'accueil ou le lien
+        // d'une fiche : la recherche portée par l'adresse part alors comme pour un visiteur, reconnu
+        // ou non. Au retour par le LIEN (jeton dans l'adresse), rien ne change : pas de recherche
+        // lancée d'office, comme avant.
+        var suiteArrivee = function () {
+          if (!jetonAdresse && rechercheAdressePrete(adresse)) { doRecherche(adresse.espace); return; }
+          render();
+        };
         api('/client/moi?token=' + encodeURIComponent(state.token)).then(function (moi) {
           state.identifie = true;
           state.identiteInfo = moi;
-          render();
-        }).catch(function () {
-          // Token invalide/expiré/révoqué : jamais bloquant — écran anonyme normal, comme avant.
-          render();
+          suiteArrivee();
+        }).catch(function (err) {
+          // Jamais bloquant — écran anonyme normal. (2.3.0) Refus du jeton (401 : invalide, expiré,
+          // révoqué) : il est oublié partout (navigateur, adresse, page) et le client le lit. Toute
+          // autre erreur (réseau, serveur) ne fait rien oublier.
+          if (err && err.status === 401) {
+            if (identite) identite.oublier();
+            state.token = null;
+            state.identifie = false;
+            state.identiteInfo = null;
+            state.avisConnexion = 'Votre lien de connexion a expiré (il est valable 2 heures). Vous pouvez continuer sans être connecté(e), ou redemander un lien.';
+          }
+          suiteArrivee();
         });
         return;
       }
-      if (pretAPreremplir) { doRecherche(prefillEspaceCode); return; }
+      if (rechercheAdressePrete(adresse)) { doRecherche(adresse.espace); return; }
       render();
     };
 
     // Grille horaire publique (§17.13) — endpoint carve-out public, contrairement à
     // /config/creneaux qui est réservé au staff (SSO). Sert uniquement à l'affichage ; l'échec
     // n'empêche rien (repli sur les horaires alignés grille de computeCreneauHoraires).
+    // (C3) Le catalogue n'est lu QUE si l'adresse porte un code d'espace ou une durée à vérifier :
+    // une ouverture simple de la page ne fait aucun appel de plus qu'avant.
+    var catalogueLu = (adresse.espace || adresse.unite) ? lireCatalogueBorne() : Promise.resolve(null);
+    var suite = function () {
+      catalogueLu.then(function (catalogue) {
+        controlerAvecCatalogue(adresse, catalogue);
+        appliquerParametresAdresse(adresse);
+        afterConfig();
+      });
+    };
     api('/tunnel/creneaux').then(function (data) {
       state.config = data;
-      afterConfig();
+      suite();
     }).catch(function () {
-      afterConfig();
+      suite();
     });
   }
 
