@@ -151,3 +151,9 @@
   text-align: center; font-size: 13.5px; padding: var(--sresa-espace-8, 8px) var(--sresa-espace-12, 12px);
 }
 .sresa-montage--mon-espace .spme-agenda-avis { font-size: 12.5px; line-height: 1.5; color: var(--spme-text-soft); margin: var(--sresa-espace-10, 10px) 0 0; }
+
+/* (2.5.0) Détail : un libellé (« Montant », « Participants »…) ne touche plus sa valeur. Un écart
+   minimal entre les deux ; une valeur longue passe à la ligne, alignée à droite, sans se coller. */
+.sresa-montage--mon-espace .spme-detail-line { gap: var(--sresa-espace-16, 16px); align-items: baseline; }
+.sresa-montage--mon-espace .spme-detail-line > span:first-child { flex: 0 0 auto; }
+.sresa-montage--mon-espace .spme-detail-line > span:last-child { min-width: 0; text-align: right; }

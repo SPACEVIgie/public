@@ -798,6 +798,10 @@
       motifJourSuppr = null;
     }
 
+    // (2.5.0) Réservation ANNULÉE : ses jours restent lisibles (date, créneau, effectif), mais sans la
+    // pastille « Définitif » / « À définir » ni aucune commande de modification (effectif, jour, pauses,
+    // aménagement) — il n'y a plus rien à modifier.
+    var annulee = estAnnulee(d);
     var jours = (d.jours || []).map(function (j) {
       var valeur = j.nombre_personnes_definitif != null ? j.nombre_personnes_definitif : j.nombre_personnes_devis;
       var peutSupprimerCeJour = core && window.SresaEspaceClientCore.jourSupprimable(d, j);
@@ -806,9 +810,9 @@
       return h(['<div class="spme-jour-row"><span>', esc(formatDateFr(j.date_jour)),
         creneau ? h([' — <span class="spme-jour-creneau">', esc(creneau), '</span>']) : '', '</span>',
         '<span>', esc(valeur), ' pers.</span>',
-        '<span class="spme-badge spme-badge-sm">', esc(LABELS_JOUR[j.statut_jour] || j.statut_jour || ''), '</span>',
+        annulee ? '' : h(['<span class="spme-badge spme-badge-sm">', esc(LABELS_JOUR[j.statut_jour] || j.statut_jour || ''), '</span>']),
         '</div>',
-        core ? h(['<div class="spme-jour-gestes">',
+        core && !annulee ? h(['<div class="spme-jour-gestes">',
           '<input type="number" min="0" class="spme-effectif-input" data-jour-id="', j.id, '" value="', esc(valeur), '"', peutEditerEffectif ? '' : ' disabled', '>',
           '<button class="spme-btn spme-btn-effectif" data-jour-id="', j.id, '"', peutEditerEffectif ? '' : ' disabled', '>Mettre à jour</button>',
           afficherBoutonSuppr ? h(['<button class="spme-btn spme-btn-danger spme-btn-jour-suppr" data-jour-id="', j.id, '">Supprimer ce jour</button>']) : '',
