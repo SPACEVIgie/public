@@ -137,7 +137,7 @@
 .sresa-montage--mon-espace .spme-resa-statuts .spme-badge { max-width: 100%; white-space: normal; text-align: right; }
 .sresa-montage--mon-espace .spme-resa-ref { white-space: nowrap; }
 
-/* (2.5.0) « Ajouter à mon agenda », sur le détail d'une réservation à venir et non annulée. Téléphone
+/* (2.5.0) « Ajouter à mon agenda », sur le détail d'une réservation confirmée et à venir. Téléphone
    d'abord : les liens se partagent la largeur, passent à la ligne quand la place manque, et gardent
    44 px de haut pour le doigt. */
 .sresa-montage--mon-espace .spme-agenda { margin: var(--sresa-espace-16, 16px) 0 0; }

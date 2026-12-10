@@ -537,9 +537,13 @@
   }
 
   // ===================== AGENDA (2.5.0) =====================
-  // « Ajouter à mon agenda », sur le détail d'une réservation À VENIR et NON ANNULÉE : un fichier .ics,
-  // un lien Google Agenda et les liens Outlook. Tout est composé ICI, dans le navigateur, à partir de ce
-  // que GET /client/reservations/:id a déjà servi — aucune route neuve, rien n'est écrit nulle part.
+  // « Ajouter à mon agenda », sur le détail d'une réservation CONFIRMÉE, À VENIR et NON ANNULÉE : un
+  // fichier .ics, un lien Google Agenda et UN lien Outlook (compte professionnel). Tout est composé ICI,
+  // dans le navigateur, à partir de ce que GET /client/reservations/:id a déjà servi — aucune route
+  // neuve, rien n'est écrit nulle part.
+  //  - Le bouton n'existe QUE si `statut_reservation` vaut exactement 'confirme'. Tout autre état —
+  //    option, simulation, devis envoyé, non confirmée, annulée, état inconnu, vide ou absent — : pas de
+  //    bouton. Un état que ce script ne connaît pas ne l'affiche jamais.
   //  - UN événement PAR JOUR de la réservation (jamais une plage qui couvrirait les jours intermédiaires) ;
   //    un jour déjà passé (avant `aujourdhui_iso`, la date du SERVEUR) n'est pas proposé.
   //  - Heures de Paris. Elles viennent de la réservation pour un jour à l'heure, sinon de la grille
@@ -583,9 +587,14 @@
     return { debut: debut, fin: fin };
   }
 
-  // Les jours à proposer : aucun pour une réservation annulée ou passée.
+  // Seul l'état 'confirme' ouvre le bouton (liste des états : LABELS_RESERVATION, plus haut).
+  function estConfirmee(d) {
+    return !!d && d.statut_reservation === 'confirme';
+  }
+
+  // Les jours à proposer : aucun pour une réservation non confirmée, annulée ou passée.
   function joursAgenda(d) {
-    if (!d || estAnnulee(d) || d.est_passee) return [];
+    if (!estConfirmee(d) || estAnnulee(d) || d.est_passee) return [];
     var aujourdhui = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(d.aujourdhui_iso || '')) ? String(d.aujourdhui_iso) : '';
     var liste = [];
     (d.jours || []).forEach(function (j) {
@@ -715,8 +724,8 @@
       + '&body=' + encodeURIComponent(t.description.replace(/\n/g, ' '))
       + (t.lieu ? '&location=' + encodeURIComponent(t.lieu) : '');
   }
+  // UN seul lien Outlook : celui du compte professionnel (Microsoft 365).
   var OUTLOOK_PRO = 'https://outlook.office.com/calendar/deeplink/compose';
-  var OUTLOOK_PERSO = 'https://outlook.live.com/calendar/0/deeplink/compose';
 
   function renderAgenda(d) {
     var liste = joursAgenda(d);
@@ -735,7 +744,6 @@
         '<a class="spme-btn spme-agenda-lien" data-agenda="ics" href="', esc(lienIcs(d, [e])), '" download="', esc(nomIcs(d, [e])), '" type="text/calendar">Fichier .ics</a>',
         lienExterne(lienGoogle(d, e), 'google', 'Google Agenda'),
         lienExterne(lienOutlook(d, e, OUTLOOK_PRO), 'outlook', 'Outlook'),
-        lienExterne(lienOutlook(d, e, OUTLOOK_PERSO), 'outlook-com', 'Outlook.com'),
         '</div></div>']);
     }).join('');
     var tous = liste.length > 1 ? h(['<div class="spme-agenda-jour spme-agenda-tous">',
@@ -755,7 +763,7 @@
   // en a besoin) ; qu'elle arrive ou non, le panneau s'ouvre — sans elle, journée entière.
   function doToggleAgenda() {
     if (!state.detail || state.agendaChargement) return;
-    if (!joursAgenda(state.detail).length) return; // annulée, passée, sans jour lisible : aucun geste, aucun appel
+    if (!joursAgenda(state.detail).length) return; // non confirmée, annulée, passée, sans jour lisible : aucun geste, aucun appel
     if (state.agendaOuvert) { state.agendaOuvert = false; render(); return; }
     if (state.creneaux || !agendaDemandeGrille(state.detail)) { state.agendaOuvert = true; render(); return; }
     var id = state.detail.id;
