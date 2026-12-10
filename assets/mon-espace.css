@@ -136,3 +136,18 @@
 .sresa-montage--mon-espace .spme-resa-statuts { max-width: 100%; }
 .sresa-montage--mon-espace .spme-resa-statuts .spme-badge { max-width: 100%; white-space: normal; text-align: right; }
 .sresa-montage--mon-espace .spme-resa-ref { white-space: nowrap; }
+
+/* (2.5.0) « Ajouter à mon agenda », sur le détail d'une réservation à venir et non annulée. Téléphone
+   d'abord : les liens se partagent la largeur, passent à la ligne quand la place manque, et gardent
+   44 px de haut pour le doigt. */
+.sresa-montage--mon-espace .spme-agenda { margin: var(--sresa-espace-16, 16px) 0 0; }
+.sresa-montage--mon-espace .spme-agenda .spme-btn-agenda { min-height: 44px; }
+.sresa-montage--mon-espace .spme-agenda-panneau { border: 1px dashed var(--spme-border); border-radius: var(--sresa-rayon-12, 12px); padding: var(--sresa-espace-14, 14px) var(--sresa-espace-16, 16px); margin-top: var(--sresa-espace-8, 8px); }
+.sresa-montage--mon-espace .spme-agenda-jour { padding: var(--sresa-espace-8, 8px) 0 var(--sresa-espace-10, 10px); border-bottom: 1px solid var(--spme-border-soft); }
+.sresa-montage--mon-espace .spme-agenda-date { font-size: 13.5px; font-weight: 600; margin-bottom: var(--sresa-espace-8, 8px); }
+.sresa-montage--mon-espace .spme-agenda-liens { display: flex; flex-wrap: wrap; gap: var(--sresa-espace-8, 8px); }
+.sresa-montage--mon-espace .spme-agenda-liens .spme-agenda-lien {
+  flex: 1 1 120px; min-width: 0; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  text-align: center; font-size: 13.5px; padding: var(--sresa-espace-8, 8px) var(--sresa-espace-12, 12px);
+}
+.sresa-montage--mon-espace .spme-agenda-avis { font-size: 12.5px; line-height: 1.5; color: var(--spme-text-soft); margin: var(--sresa-espace-10, 10px) 0 0; }

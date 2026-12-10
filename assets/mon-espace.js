@@ -126,6 +126,11 @@
     amenagementApercu: null, // { mail4DejaEnvoye } du jour ouvert
     amenagementCatalogue: null, // catalogue mis en cache
     amenagementMsg: null, // message d'erreur du panneau ouvert
+    // (2.5.0) « Ajouter à mon agenda » : panneau ouvert ou non, grille des créneaux en cours de
+    // demande, et la grille publique GET /tunnel/creneaux une fois reçue (gardée pour la session).
+    agendaOuvert: false,
+    agendaChargement: false,
+    creneaux: null,
   };
 
   function api(path, opts) {
@@ -531,6 +536,241 @@
     return h(['<div class="spme-banner ', classe, '" style="margin-top:8px;">', esc(motif.texte), '</div>']);
   }
 
+  // ===================== AGENDA (2.5.0) =====================
+  // « Ajouter à mon agenda », sur le détail d'une réservation À VENIR et NON ANNULÉE : un fichier .ics,
+  // un lien Google Agenda et les liens Outlook. Tout est composé ICI, dans le navigateur, à partir de ce
+  // que GET /client/reservations/:id a déjà servi — aucune route neuve, rien n'est écrit nulle part.
+  //  - UN événement PAR JOUR de la réservation (jamais une plage qui couvrirait les jours intermédiaires) ;
+  //    un jour déjà passé (avant `aujourdhui_iso`, la date du SERVEUR) n'est pas proposé.
+  //  - Heures de Paris. Elles viennent de la réservation pour un jour à l'heure, sinon de la grille
+  //    publique GET /tunnel/creneaux (les six horaires matin / après-midi / journée), demandée AU CLIC
+  //    seulement. Grille absente, refusée ou créneau inconnu : l'événement dure la journée entière — une
+  //    heure n'est jamais devinée.
+  //  - L'événement ne porte QUE : le nom de l'espace, la référence, la date, le créneau, la phrase d'avis
+  //    et l'adresse de cette page. JAMAIS le code d'accès, ni un jeton, ni un nom, ni un montant.
+  //  - L'événement est une copie : il ne suit ni une modification ni une annulation. L'écran le dit.
+  var AGENDA_AVIS = "L'événement ajouté à votre agenda ne suit pas une modification ou une annulation de la réservation.";
+
+  function deuxChiffres(n) { return (n < 10 ? '0' : '') + n; }
+
+  // 'AAAA-MM-JJ' d'un jour, ou '' si la date n'est pas une vraie date (jamais un événement à une date devinée).
+  function dateIsoJour(j) {
+    var t = j && j.date_jour != null ? String(j.date_jour).slice(0, 10) : '';
+    if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(t)) return '';
+    var d = new Date(Date.UTC(Number(t.slice(0, 4)), Number(t.slice(5, 7)) - 1, Number(t.slice(8, 10))));
+    if (isNaN(d.getTime()) || d.getUTCDate() !== Number(t.slice(8, 10)) || d.getUTCMonth() !== Number(t.slice(5, 7)) - 1) return '';
+    return t;
+  }
+
+  function lendemainIso(iso) {
+    var d = new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)) + 1));
+    return d.getUTCFullYear() + '-' + deuxChiffres(d.getUTCMonth() + 1) + '-' + deuxChiffres(d.getUTCDate());
+  }
+
+  // { debut, fin } en « HH:MM » (heure de Paris) pour UN jour, ou null : journée entière.
+  function bornesAgendaJour(j, d) {
+    var g = state.creneaux || {};
+    var debut = '';
+    var fin = '';
+    if (j.unite_jour === 'journee') { debut = g.journee_debut; fin = g.journee_fin; }
+    else if (j.unite_jour === 'demi_journee') {
+      if (j.jour_creneau === 'matin') { debut = g.matin_debut; fin = g.matin_fin; }
+      else if (j.jour_creneau === 'apres_midi') { debut = g.apresmidi_debut; fin = g.apresmidi_fin; }
+    } else if (j.unite_jour === 'heure' && d && d.resa_unite_choisie === 'heure') {
+      debut = d.resa_heure_debut; fin = d.resa_heure_fin;
+    }
+    if (!estHeure(debut) || !estHeure(fin) || !(fin > debut)) return null;
+    return { debut: debut, fin: fin };
+  }
+
+  // Les jours à proposer : aucun pour une réservation annulée ou passée.
+  function joursAgenda(d) {
+    if (!d || estAnnulee(d) || d.est_passee) return [];
+    var aujourdhui = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(d.aujourdhui_iso || '')) ? String(d.aujourdhui_iso) : '';
+    var liste = [];
+    (d.jours || []).forEach(function (j) {
+      var iso = dateIsoJour(j);
+      if (!iso) return;
+      if (aujourdhui && iso < aujourdhui) return;
+      liste.push({ id: j.id, iso: iso, bornes: bornesAgendaJour(j, d), creneau: libelleCreneauJour(j, d) });
+    });
+    return liste;
+  }
+
+  // La grille n'est utile que si un jour proposé est une journée ou une demi-journée.
+  function agendaDemandeGrille(d) {
+    return (d.jours || []).some(function (j) { return j.unite_jour === 'journee' || j.unite_jour === 'demi_journee'; });
+  }
+
+  function texteAgenda(d, e) {
+    var ref = d.numero_devis || ('#' + d.id);
+    var lignes = ['Réservation ' + ref + '.'];
+    if (!e.bornes && e.creneau) lignes.push('Créneau : ' + e.creneau + '.');
+    lignes.push(AGENDA_AVIS);
+    if (cfg.pageUrl) lignes.push('Mon espace : ' + PAGE_URL);
+    return { titre: 'Réservation S-PACE — ' + (d.espace_nom || ref), lieu: d.espace_nom ? String(d.espace_nom) : '', description: lignes.join('\n') };
+  }
+
+  // --- Fichier .ics (RFC 5545) : texte échappé, lignes pliées à 75 octets, fins de ligne CRLF.
+  function icsTexte(t) {
+    return String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  }
+  function icsPlier(ligne) {
+    var sortie = [];
+    var courante = '';
+    var octets = 0;
+    for (var i = 0; i < ligne.length; i++) {
+      var code = ligne.charCodeAt(i);
+      var morceau = ligne.charAt(i);
+      var poids = code < 0x80 ? 1 : (code < 0x800 ? 2 : 3);
+      if (code >= 0xD800 && code <= 0xDBFF && i + 1 < ligne.length) { morceau += ligne.charAt(i + 1); i++; poids = 4; }
+      if (octets + poids > 75) { sortie.push(courante); courante = ' '; octets = 1; }
+      courante += morceau; octets += poids;
+    }
+    sortie.push(courante);
+    return sortie;
+  }
+  function icsDate(iso) { return iso.replace(/-/g, ''); }
+  function icsHeure(hhmm) { return hhmm.replace(':', '') + '00'; }
+  function icsFichier(d, liste) {
+    var n = new Date(Date.now());
+    var horodatage = n.getUTCFullYear() + deuxChiffres(n.getUTCMonth() + 1) + deuxChiffres(n.getUTCDate())
+      + 'T' + deuxChiffres(n.getUTCHours()) + deuxChiffres(n.getUTCMinutes()) + deuxChiffres(n.getUTCSeconds()) + 'Z';
+    var lignes = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//S-PACE//Reservation//FR', 'CALSCALE:GREGORIAN',
+      'BEGIN:VTIMEZONE', 'TZID:Europe/Paris',
+      'BEGIN:DAYLIGHT', 'TZOFFSETFROM:+0100', 'TZOFFSETTO:+0200', 'TZNAME:CEST', 'DTSTART:19700329T020000',
+      'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU', 'END:DAYLIGHT',
+      'BEGIN:STANDARD', 'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0100', 'TZNAME:CET', 'DTSTART:19701025T030000',
+      'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU', 'END:STANDARD',
+      'END:VTIMEZONE'];
+    liste.forEach(function (e) {
+      var t = texteAgenda(d, e);
+      lignes.push('BEGIN:VEVENT');
+      lignes.push('UID:sresa-' + String(d.id).replace(/[^0-9A-Za-z]/g, '') + '-' + e.iso + '-' + String(e.id == null ? '' : e.id).replace(/[^0-9A-Za-z]/g, '') + '@s-pace-reservation');
+      lignes.push('DTSTAMP:' + horodatage);
+      if (e.bornes) {
+        lignes.push('DTSTART;TZID=Europe/Paris:' + icsDate(e.iso) + 'T' + icsHeure(e.bornes.debut));
+        lignes.push('DTEND;TZID=Europe/Paris:' + icsDate(e.iso) + 'T' + icsHeure(e.bornes.fin));
+      } else {
+        lignes.push('DTSTART;VALUE=DATE:' + icsDate(e.iso));
+        lignes.push('DTEND;VALUE=DATE:' + icsDate(lendemainIso(e.iso)));
+      }
+      lignes.push('SUMMARY:' + icsTexte(t.titre));
+      if (t.lieu) lignes.push('LOCATION:' + icsTexte(t.lieu));
+      lignes.push('DESCRIPTION:' + icsTexte(t.description));
+      lignes.push('END:VEVENT');
+    });
+    lignes.push('END:VCALENDAR');
+    var pliees = [];
+    lignes.forEach(function (l) { pliees = pliees.concat(icsPlier(l)); });
+    return pliees.join('\r\n') + '\r\n';
+  }
+  function lienIcs(d, liste) {
+    return 'data:text/calendar;charset=utf-8,' + encodeURIComponent(icsFichier(d, liste));
+  }
+  function nomIcs(d, liste) {
+    var ref = String(d.numero_devis || d.id).replace(/[^0-9A-Za-z_-]/g, '');
+    return 'reservation-' + (ref || 's-pace') + (liste.length === 1 ? '-' + liste[0].iso : '') + '.ics';
+  }
+
+  // --- Liens des agendas en ligne. Google lit le fuseau (`ctz`) ; Outlook lit un décalage écrit dans l'heure.
+  function lienGoogle(d, e) {
+    var t = texteAgenda(d, e);
+    var dates = e.bornes
+      ? icsDate(e.iso) + 'T' + icsHeure(e.bornes.debut) + '/' + icsDate(e.iso) + 'T' + icsHeure(e.bornes.fin)
+      : icsDate(e.iso) + '/' + icsDate(lendemainIso(e.iso));
+    return 'https://calendar.google.com/calendar/render?action=TEMPLATE'
+      + '&text=' + encodeURIComponent(t.titre)
+      + '&dates=' + dates
+      + (e.bornes ? '&ctz=' + encodeURIComponent('Europe/Paris') : '')
+      + '&details=' + encodeURIComponent(t.description)
+      + (t.lieu ? '&location=' + encodeURIComponent(t.lieu) : '');
+  }
+  // Décalage de Paris à une date et une heure données : heure d'été du dernier dimanche de mars
+  // (3 h) au dernier dimanche d'octobre (3 h).
+  function decalageParis(iso, hhmm) {
+    var annee = Number(iso.slice(0, 4));
+    var mois = Number(iso.slice(5, 7));
+    var jour = Number(iso.slice(8, 10));
+    function dernierDimanche(m) {
+      var fin = new Date(Date.UTC(annee, m, 0));
+      return fin.getUTCDate() - fin.getUTCDay();
+    }
+    var ete;
+    if (mois < 3 || mois > 10) ete = false;
+    else if (mois > 3 && mois < 10) ete = true;
+    else if (mois === 3) { var dm = dernierDimanche(3); ete = jour > dm || (jour === dm && hhmm >= '03:00'); }
+    else { var dz = dernierDimanche(10); ete = jour < dz || (jour === dz && hhmm < '03:00'); }
+    return ete ? '+02:00' : '+01:00';
+  }
+  function lienOutlook(d, e, base) {
+    var t = texteAgenda(d, e);
+    var quand = e.bornes
+      ? '&startdt=' + encodeURIComponent(e.iso + 'T' + e.bornes.debut + ':00' + decalageParis(e.iso, e.bornes.debut))
+        + '&enddt=' + encodeURIComponent(e.iso + 'T' + e.bornes.fin + ':00' + decalageParis(e.iso, e.bornes.fin))
+      : '&allday=true&startdt=' + e.iso + '&enddt=' + lendemainIso(e.iso);
+    return base + '?path=' + encodeURIComponent('/calendar/action/compose') + '&rru=addevent'
+      + '&subject=' + encodeURIComponent(t.titre)
+      + quand
+      + '&body=' + encodeURIComponent(t.description.replace(/\n/g, ' '))
+      + (t.lieu ? '&location=' + encodeURIComponent(t.lieu) : '');
+  }
+  var OUTLOOK_PRO = 'https://outlook.office.com/calendar/deeplink/compose';
+  var OUTLOOK_PERSO = 'https://outlook.live.com/calendar/0/deeplink/compose';
+
+  function renderAgenda(d) {
+    var liste = joursAgenda(d);
+    if (!liste.length) return '';
+    var bouton = h(['<button type="button" class="spme-btn spme-btn-agenda" aria-expanded="', state.agendaOuvert ? 'true' : 'false', '"',
+      state.agendaChargement ? ' disabled' : '', '>', state.agendaChargement ? 'Préparation…' : 'Ajouter à mon agenda', '</button>']);
+    if (!state.agendaOuvert) return h(['<div class="spme-agenda">', bouton, '</div>']);
+    function lienExterne(href, genre, libelle) {
+      return h(['<a class="spme-btn spme-agenda-lien" data-agenda="', genre, '" href="', esc(href), '" target="_blank" rel="noopener noreferrer">', libelle, '</a>']);
+    }
+    var lignes = liste.map(function (e) {
+      var quand = e.bornes ? (e.bornes.debut + '–' + e.bornes.fin) : (e.creneau || 'Journée entière');
+      return h(['<div class="spme-agenda-jour" data-jour="', e.iso, '">',
+        '<div class="spme-agenda-date">', esc(formatDateFr(e.iso)), ' — ', esc(quand), '</div>',
+        '<div class="spme-agenda-liens">',
+        '<a class="spme-btn spme-agenda-lien" data-agenda="ics" href="', esc(lienIcs(d, [e])), '" download="', esc(nomIcs(d, [e])), '" type="text/calendar">Fichier .ics</a>',
+        lienExterne(lienGoogle(d, e), 'google', 'Google Agenda'),
+        lienExterne(lienOutlook(d, e, OUTLOOK_PRO), 'outlook', 'Outlook'),
+        lienExterne(lienOutlook(d, e, OUTLOOK_PERSO), 'outlook-com', 'Outlook.com'),
+        '</div></div>']);
+    }).join('');
+    var tous = liste.length > 1 ? h(['<div class="spme-agenda-jour spme-agenda-tous">',
+      '<div class="spme-agenda-date">Les ', liste.length, ' jours en une fois</div>',
+      '<div class="spme-agenda-liens">',
+      '<a class="spme-btn spme-agenda-lien" data-agenda="ics-tous" href="', esc(lienIcs(d, liste)), '" download="', esc(nomIcs(d, liste)), '" type="text/calendar">Fichier .ics (', liste.length, ' événements)</a>',
+      '</div></div>']) : '';
+    return h(['<div class="spme-agenda">', bouton,
+      '<div class="spme-agenda-panneau">',
+      '<div class="spme-identify-title">', liste.length > 1 ? 'Un événement par jour de réservation' : 'Ajouter cette réservation à votre agenda', '</div>',
+      lignes, tous,
+      '<p class="spme-agenda-avis">', esc(AGENDA_AVIS), '</p>',
+      '</div></div>']);
+  }
+
+  // Ouvre ou referme le panneau. À l'ouverture, la grille des créneaux est demandée une fois (si un jour
+  // en a besoin) ; qu'elle arrive ou non, le panneau s'ouvre — sans elle, journée entière.
+  function doToggleAgenda() {
+    if (!state.detail || state.agendaChargement) return;
+    if (!joursAgenda(state.detail).length) return; // annulée, passée, sans jour lisible : aucun geste, aucun appel
+    if (state.agendaOuvert) { state.agendaOuvert = false; render(); return; }
+    if (state.creneaux || !agendaDemandeGrille(state.detail)) { state.agendaOuvert = true; render(); return; }
+    var id = state.detail.id;
+    state.agendaChargement = true;
+    render();
+    var fini = function (grille) {
+      state.agendaChargement = false;
+      if (grille && typeof grille === 'object') state.creneaux = grille;
+      if (state.vue !== 'detail' || !state.detail || state.detail.id !== id) return;
+      state.agendaOuvert = true;
+      render();
+    };
+    api('/tunnel/creneaux').then(fini, function () { fini(null); });
+  }
+
   function renderDetail() {
     var d = state.detail;
     if (!d) return '<div class="spme-loading">Chargement…</div>';
@@ -620,6 +860,7 @@
       montant ? h(['<div class="spme-detail-line"><span>Montant</span><span>',
         montant.ht ? h(['<span class="spme-montant-ht">', montant.ht, '</span> · ']) : '',
         montant.ttc, '</span></div>']) : '',
+      renderAgenda(d),
       gestesIndisponibles ? h(['<div class="spme-banner spme-info" style="margin-top:8px;">',
         "Modification de l'effectif et suppression de jour temporairement indisponibles. Contactez-nous si besoin.",
         '</div>']) : '',
@@ -654,6 +895,9 @@
 
     var motif = root.querySelector('.spme-motif');
     if (motif) motif.onchange = function (e) { state.annulationMotif = e.target.value; };
+
+    var btnAgenda = root.querySelector('.spme-btn-agenda');
+    if (btnAgenda) btnAgenda.onclick = doToggleAgenda;
 
     var btnAnnuler = root.querySelector('.spme-btn-annuler');
     if (btnAnnuler) btnAnnuler.onclick = doAnnuler;
@@ -780,6 +1024,7 @@
 
   function ouvrirDetail(id) {
     state.vue = 'chargement';
+    state.agendaOuvert = false; state.agendaChargement = false;
     state.annulationEnvoyee = null;
     state.annulationMotif = '';
     state.jourSupprConfirm = null;
