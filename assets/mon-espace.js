@@ -553,6 +553,9 @@
   //  - L'événement ne porte QUE : le nom de l'espace, la référence, la date, le créneau, la phrase d'avis
   //    et l'adresse de cette page. JAMAIS le code d'accès, ni un jeton, ni un nom, ni un montant.
   //  - L'événement est une copie : il ne suit ni une modification ni une annulation. L'écran le dit.
+  //  - (2.5.1) Le LIEU de l'événement est l'adresse de la salle (`adresse_salle`, que l'API sert pour une
+  //    réservation confirmée), jamais le nom de la salle seul. TOUT OU RIEN : adresse absente, nulle ou
+  //    vide — pas de bouton, pas de fichier, pas de lien.
   var AGENDA_AVIS = "L'événement ajouté à votre agenda ne suit pas une modification ou une annulation de la réservation.";
 
   function deuxChiffres(n) { return (n < 10 ? '0' : '') + n; }
@@ -592,9 +595,23 @@
     return !!d && d.statut_reservation === 'confirme';
   }
 
-  // Les jours à proposer : aucun pour une réservation non confirmée, annulée ou passée.
+  // (2.5.1) L'adresse de la salle, sur UNE ligne (une adresse saisie sur deux lignes reste une adresse) ;
+  // '' si l'API ne l'a pas servie : absente, nulle, vide, ou autre chose qu'un texte.
+  function adresseAgenda(d) {
+    if (!d || typeof d.adresse_salle !== 'string') return '';
+    var morceaux = [];
+    d.adresse_salle.split(/[\r\n]+/).forEach(function (m) {
+      m = m.replace(/\s+/g, ' ').replace(/^[ ,]+|[ ,]+$/g, '');
+      if (m) morceaux.push(m);
+    });
+    return morceaux.join(', ');
+  }
+
+  // Les jours à proposer : aucun pour une réservation non confirmée, annulée ou passée — ni (2.5.1)
+  // pour une réservation dont l'adresse de la salle n'est pas servie.
   function joursAgenda(d) {
     if (!estConfirmee(d) || estAnnulee(d) || d.est_passee) return [];
+    if (!adresseAgenda(d)) return [];
     var aujourdhui = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(d.aujourdhui_iso || '')) ? String(d.aujourdhui_iso) : '';
     var liste = [];
     (d.jours || []).forEach(function (j) {
@@ -617,7 +634,7 @@
     if (!e.bornes && e.creneau) lignes.push('Créneau : ' + e.creneau + '.');
     lignes.push(AGENDA_AVIS);
     if (cfg.pageUrl) lignes.push('Mon espace : ' + PAGE_URL);
-    return { titre: 'Réservation S-PACE — ' + (d.espace_nom || ref), lieu: d.espace_nom ? String(d.espace_nom) : '', description: lignes.join('\n') };
+    return { titre: 'Réservation S-PACE — ' + (d.espace_nom || ref), lieu: adresseAgenda(d), description: lignes.join('\n') };
   }
 
   // --- Fichier .ics (RFC 5545) : texte échappé, lignes pliées à 75 octets, fins de ligne CRLF.
