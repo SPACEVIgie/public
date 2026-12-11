@@ -4,6 +4,7 @@
  *
  * Shortcodes rendus côté serveur, sans script ni feuille de style :
  *   [sresa_option champ="sresa_tarifs_…" format="brut|prix"]   UNE valeur, seule ;
+ *   [sresa_tarifs taille="…" ordre="…"]                         la grille par taille, puis les options ;
  *
  * Ils LISENT, au rendu de la page, les options « options_sresa_tarifs_… » et « options_sresa_pass_… »
  * que le geste « Appliquer » de la synchronisation a écrites (Sresa_Tarifs). Ils n'écrivent rien,
@@ -30,6 +31,7 @@ class Sresa_Blocs {
 
     public static function brancher() {
         add_shortcode('sresa_option', [__CLASS__, 'shortcode_option']);
+        add_shortcode('sresa_tarifs', [__CLASS__, 'shortcode_tarifs']);
     }
 
     /** LA liste blanche : les seuls champs lisibles sont ceux que la synchronisation peut écrire. */
@@ -63,6 +65,39 @@ class Sresa_Blocs {
         return $nombre === null ? '' : $nombre[0];
     }
 
+    /**
+     * Les textes fixes des blocs. Le filtre « sresa_textes_blocs » permet au site de les
+     * reformuler ; un texte absent, vide ou qui n'est pas une chaîne garde sa valeur d'origine.
+     */
+    public static function textes() {
+        $origine = [
+            'tarifs_heure' => 'Heure',
+            'tarifs_demi_journee' => 'Demi-journée',
+            'tarifs_journee' => 'Journée',
+            'tarifs_standard' => 'Tarif standard',
+            'tarifs_non_remboursable' => 'Tarif non remboursable',
+            'tarifs_devise' => '€ HT',
+            'tarifs_delai_avant' => 'Tarif non remboursable : réservation au moins',
+            'tarifs_delai_apres' => 'à l\'avance',
+            'tarifs_jour' => 'jour',
+            'tarifs_jours' => 'jours',
+            'tarifs_titre_pause' => 'Pauses',
+            'tarifs_titre_amenagement' => 'Aménagements',
+            'tarifs_unite_par_personne' => 'par personne',
+            'tarifs_unite_forfait' => 'forfait',
+        ];
+        $filtres = apply_filters('sresa_textes_blocs', $origine);
+        $textes = $origine;
+        if (is_array($filtres)) {
+            foreach ($origine as $cle => $texte) {
+                if (isset($filtres[$cle]) && is_string($filtres[$cle]) && trim($filtres[$cle]) !== '') {
+                    $textes[$cle] = $filtres[$cle];
+                }
+            }
+        }
+        return $textes;
+    }
+
     /** L'ouverture d'un bloc : l'« id » s'il y en a un, les classes du bloc puis celles de l'attribut « class ». */
     private static function ouverture($balise, array $classes, array $atts) {
         foreach ($atts['class'] as $classe) {
@@ -92,5 +127,166 @@ class Sresa_Blocs {
             return '';
         }
         return self::ouverture('span', ['sresa-option', 'sresa-option--' . $format], $atts) . esc_html($valeur) . '</span>';
+    }
+
+    // ---------- Listes de parcours (tailles, Pass) ----------
+
+    /** Les noms courts d'une liste de parcours (« a, b, c »), sans doublon, par ordre alphabétique. */
+    public static function liste($champ) {
+        $noms = [];
+        foreach (explode(',', self::lire($champ)) as $nom) {
+            $nom = trim($nom);
+            if (preg_match('/^[a-z0-9]+(?:_[a-z0-9]+)*$/D', $nom) === 1 && !in_array($nom, $noms, true)) {
+                $noms[] = $nom;
+            }
+        }
+        sort($noms, SORT_STRING);
+        return $noms;
+    }
+
+    /**
+     * Les noms à rendre, dans l'ordre. $seul renseigné : ce nom-là s'il est dans la liste, sinon
+     * RIEN. Sinon $ordre (noms séparés par des virgules) passe en tête ; un nom de la liste que
+     * $ordre ne cite pas suit, par ordre alphabétique ; un nom que la liste ne porte pas est ignoré.
+     * Un nom s'écrit en nom court (« jusqu_a_12_personnes ») ou tel qu'affiché dans Vigie.
+     */
+    public static function choisir(array $noms, $seul, $ordre) {
+        $seul = is_scalar($seul) ? trim((string) $seul) : '';
+        if ($seul !== '') {
+            $nom = Sresa_Tarifs::slug($seul);
+            return in_array($nom, $noms, true) ? [$nom] : [];
+        }
+        $premiers = [];
+        foreach (explode(',', is_scalar($ordre) ? (string) $ordre : '') as $nom) {
+            $nom = Sresa_Tarifs::slug($nom);
+            if (in_array($nom, $noms, true) && !in_array($nom, $premiers, true)) {
+                $premiers[] = $nom;
+            }
+        }
+        return array_merge($premiers, array_values(array_diff($noms, $premiers)));
+    }
+
+    /** Un montant et sa devise, dans le bloc $bloc ; '' si la valeur n'est pas un nombre. */
+    private static function montant($bloc, $brut, $devise) {
+        $prix = self::prix($brut);
+        if ($prix === '') {
+            return '';
+        }
+        return '<span class="' . $bloc . '__montant">' . esc_html($prix) . '</span> <span class="' . $bloc . '__devise">' . esc_html($devise) . '</span>';
+    }
+
+    /** Le libellé d'une unité servie par Vigie (« journee ») ; une unité sans libellé sort telle quelle. */
+    private static function unite(array $textes, $prefixe, $valeur, $pluriel = false) {
+        $cle = $prefixe . $valeur . ($pluriel ? '_pluriel' : '');
+        return isset($textes[$cle]) ? $textes[$cle] : $valeur;
+    }
+
+    // ---------- [sresa_tarifs] ----------
+
+    /** Le bloc d'UNE taille : son nom, une ligne par unité qui porte un prix, le délai du tarif non remboursable. */
+    private static function bloc_taille($slug, array $t) {
+        $base = 'sresa_tarifs_taille_' . $slug . '_';
+        $nom = self::lire($base . 'nom');
+        $lignes = '';
+        $non_remboursable = false;
+        foreach (['heure', 'demi_journee', 'journee'] as $unite) {
+            $prix = '';
+            foreach (['standard' => '_ht', 'non_remboursable' => '_non_remboursable_ht'] as $genre => $fin) {
+                $montant = self::montant('sresa-tarifs', self::lire($base . 'prix_' . $unite . $fin), $t['tarifs_devise']);
+                if ($montant === '') {
+                    continue;
+                }
+                $non_remboursable = $non_remboursable || $genre === 'non_remboursable';
+                $prix .= ' <span class="sresa-tarifs__prix sresa-tarifs__prix--' . str_replace('_', '-', $genre) . '">'
+                    . '<span class="sresa-tarifs__libelle">' . esc_html($t['tarifs_' . $genre]) . '</span> ' . $montant . '</span>';
+            }
+            if ($prix === '') {
+                continue;
+            }
+            $lignes .= '<li class="sresa-tarifs__ligne sresa-tarifs__ligne--' . str_replace('_', '-', $unite) . '">'
+                . '<span class="sresa-tarifs__unite">' . esc_html($t['tarifs_' . $unite]) . '</span>' . $prix . '</li>';
+        }
+        if ($nom === '' && $lignes === '') {
+            return '';
+        }
+        $html = '<section class="' . esc_attr('sresa-tarifs__taille sresa-tarifs__taille--' . $slug) . '">';
+        if ($nom !== '') {
+            $html .= '<h3 class="sresa-tarifs__nom">' . esc_html($nom) . '</h3>';
+        }
+        if ($lignes !== '') {
+            $html .= '<ul class="sresa-tarifs__grille">' . $lignes . '</ul>';
+        }
+        // Le délai est celui que Vigie a servi : un nombre entier de jours, au moins 1 ; sinon rien.
+        $delai = self::lire('sresa_tarifs_nr_delai_min_jours');
+        if ($non_remboursable && preg_match('/^[1-9][0-9]{0,3}$/D', $delai) === 1) {
+            $html .= '<p class="sresa-tarifs__delai">' . esc_html($t['tarifs_delai_avant']) . ' <span class="sresa-tarifs__delai-jours">'
+                . esc_html($delai . ' ' . ($delai === '1' ? $t['tarifs_jour'] : $t['tarifs_jours'])) . '</span> ' . esc_html($t['tarifs_delai_apres']) . '</p>';
+        }
+        return $html . '</section>';
+    }
+
+    /**
+     * Les options tarifées d'un genre (« pause » ou « amenagement »), énumérées par le REGISTRE des
+     * champs synchronisés : une option = un champ « …_nom » enregistré. La restauration et le prêt
+     * de matériel ne portent pas de nom : ils ne sont pas rendus ici.
+     */
+    private static function bloc_options($genre, array $t) {
+        $slugs = [];
+        foreach (array_keys(Sresa_Tarifs_WP::registre()) as $champ) {
+            if (preg_match('/^sresa_tarifs_option_' . $genre . '_([a-z0-9_]+)_nom$/D', (string) $champ, $m) === 1) {
+                $slugs[] = $m[1];
+            }
+        }
+        sort($slugs, SORT_STRING);
+        $options = '';
+        foreach ($slugs as $slug) {
+            $base = 'sresa_tarifs_option_' . $genre . '_' . $slug . '_';
+            $nom = self::lire($base . 'nom');
+            if ($nom === '') {
+                continue;
+            }
+            $options .= '<li class="' . esc_attr('sresa-tarifs__option sresa-tarifs__option--' . $slug) . '">'
+                . '<span class="sresa-tarifs__option-nom">' . esc_html($nom) . '</span>';
+            $descriptif = self::lire($base . 'descriptif');
+            if ($descriptif !== '') {
+                $options .= ' <span class="sresa-tarifs__option-descriptif">' . esc_html($descriptif) . '</span>';
+            }
+            $montant = self::montant('sresa-tarifs', self::lire($base . 'prix_ht'), $t['tarifs_devise']);
+            if ($montant !== '') {
+                $options .= ' <span class="sresa-tarifs__prix sresa-tarifs__prix--option">' . $montant . '</span>';
+                $unite = self::lire($base . 'unite_facturation');
+                if ($unite !== '') {
+                    $options .= ' <span class="sresa-tarifs__option-unite">' . esc_html(self::unite($t, 'tarifs_unite_', $unite)) . '</span>';
+                }
+            }
+            $options .= '</li>';
+        }
+        if ($options === '') {
+            return '';
+        }
+        return '<section class="sresa-tarifs__options sresa-tarifs__options--' . $genre . '">'
+            . '<h3 class="sresa-tarifs__titre">' . esc_html($t['tarifs_titre_' . $genre]) . '</h3>'
+            . '<ul class="sresa-tarifs__liste">' . $options . '</ul></section>';
+    }
+
+    /**
+     * [sresa_tarifs taille="…" ordre="…" class="…" id="…"] — un bloc par taille de la liste
+     * « sresa_tarifs_tailles », puis les pauses et les aménagements. taille="…" : cette taille
+     * seule, sans les options. Rien à rendre → la CHAÎNE VIDE.
+     */
+    public static function shortcode_tarifs($atts = []) {
+        $atts = Sresa_Parametres::attributs($atts, ['taille' => '', 'ordre' => ''], 'sresa_tarifs');
+        $textes = self::textes();
+        $html = '';
+        foreach (self::choisir(self::liste('sresa_tarifs_tailles'), $atts['taille'], $atts['ordre']) as $slug) {
+            $html .= self::bloc_taille($slug, $textes);
+        }
+        if (!is_scalar($atts['taille']) || trim((string) $atts['taille']) === '') {
+            $html .= self::bloc_options('pause', $textes) . self::bloc_options('amenagement', $textes);
+        }
+        if ($html === '') {
+            return '';
+        }
+        return self::ouverture('div', ['sresa-tarifs'], $atts) . $html . '</div>';
     }
 }

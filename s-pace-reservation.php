@@ -123,7 +123,7 @@ require_once __DIR__ . '/includes/class-sresa-shortcode.php';
 Sresa_Shortcode::brancher();
 
 /**
- * Tarifs et Pass sur les pages du site : [sresa_option]. Rendu serveur, sans script ni feuille de style : lecture
+ * Tarifs et Pass sur les pages du site : [sresa_option] et [sresa_tarifs]. Rendu serveur, sans script ni feuille de style : lecture
  * des options « sresa_tarifs_… » et « sresa_pass_… » que la synchronisation ci-dessus a écrites
  * (liste blanche). Aucun appel à l'API ni à ACF au rendu d'une page, aucune écriture.
  */
@@ -308,6 +308,10 @@ function space_reservation_liste_shortcodes() {
         [
             'shortcode' => '[sresa_option champ="sresa_tarifs_nr_delai_min_jours"]',
             'role' => "Une valeur des pages « Tarifs S-PACE » et « Pass Bureau » (synchronisées depuis Vigie), seule, là où le shortcode est posé. format=\"prix\" l'écrit à la française, sans symbole (« 78,75 », « 180 »). Seuls les champs « sresa_tarifs_… » et « sresa_pass_… » se lisent — leur nom exact figure dans Réglages → S-PACE Synchronisation Vigie. Rien ne s'affiche si le champ est vide. Fonctionne sans le réglage « ACF Shortcode ».",
+        ],
+        [
+            'shortcode' => '[sresa_tarifs]',
+            'role' => "La grille des tarifs : un bloc par taille (prix standard et prix non remboursable à l'heure, à la demi-journée et à la journée, en HT, avec le délai du tarif non remboursable), puis les pauses et les aménagements. Une taille ajoutée, retirée ou renommée dans Vigie suit à la synchronisation suivante. Attributs facultatifs : taille=\"bureau\" (cette taille seule, sans les options) ; ordre=\"…\" (noms courts séparés par des virgules ; sans lui, ordre alphabétique). Une valeur vide n'est pas affichée. Aucune mise en forme : classes « sresa-tarifs… ».",
         ],
     ];
 }
