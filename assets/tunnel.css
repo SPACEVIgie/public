@@ -230,6 +230,13 @@
   color: var(--spr-text); background: var(--sresa-couleur-blanc, #fff);
 }
 .sresa-montage--tunnel .spr-code-row input:focus { outline: none; border-color: var(--spr-rose); }
+/* (11/12/2026, correctif) ÉCRAN ÉTROIT. Depuis la 2.2.0 le champ cède la place au bouton sans
+   limite : dans une colonne étroite il devenait plus court que son invite, « Votre code » était
+   coupée. Le champ garde désormais une largeur de base (--sresa-code-champ-base, 110 px : l'invite
+   et sa marge) ; quand le champ et le bouton ne tiennent plus côte à côte, le bouton passe sous le
+   champ, comme dans le bloc « Déjà client ? ». Dès que la place suffit, rien ne change. */
+.sresa-montage--tunnel .spr-code-row { flex-wrap: wrap; }
+.sresa-montage--tunnel .spr-code-row input { flex: 1 1 var(--sresa-code-champ-base, 110px); }
 .spr-code-btn { flex-shrink: 0; }
 .spr-code-tag {
   display: inline-flex; align-items: center; padding: var(--sresa-espace-8, 8px) var(--sresa-espace-14, 14px); border-radius: var(--sresa-rayon-pilule, 100px);
