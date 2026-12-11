@@ -5,6 +5,7 @@
  * Shortcodes rendus côté serveur, sans script ni feuille de style :
  *   [sresa_option champ="sresa_tarifs_…" format="brut|prix"]   UNE valeur, seule ;
  *   [sresa_tarifs taille="…" ordre="…"]                         la grille par taille, puis les options ;
+ *   [sresa_pass nom="…" ordre="…"]                              les Pass en vente.
  *
  * Ils LISENT, au rendu de la page, les options « options_sresa_tarifs_… » et « options_sresa_pass_… »
  * que le geste « Appliquer » de la synchronisation a écrites (Sresa_Tarifs). Ils n'écrivent rien,
@@ -32,6 +33,7 @@ class Sresa_Blocs {
     public static function brancher() {
         add_shortcode('sresa_option', [__CLASS__, 'shortcode_option']);
         add_shortcode('sresa_tarifs', [__CLASS__, 'shortcode_tarifs']);
+        add_shortcode('sresa_pass', [__CLASS__, 'shortcode_pass']);
     }
 
     /** LA liste blanche : les seuls champs lisibles sont ceux que la synchronisation peut écrire. */
@@ -85,6 +87,20 @@ class Sresa_Blocs {
             'tarifs_titre_amenagement' => 'Aménagements',
             'tarifs_unite_par_personne' => 'par personne',
             'tarifs_unite_forfait' => 'forfait',
+            'pass_engagement' => 'Engagement',
+            'pass_mois' => 'mois',
+            'pass_engage' => 'Avec engagement',
+            'pass_libre' => 'Sans engagement',
+            'pass_devise_ht' => '€ HT',
+            'pass_devise_ttc' => '€ TTC',
+            'pass_par_mois' => 'par mois',
+            'pass_illimite' => 'en illimité',
+            'pass_unite_heure' => 'heure',
+            'pass_unite_heure_pluriel' => 'heures',
+            'pass_unite_demi_journee' => 'demi-journée',
+            'pass_unite_demi_journee_pluriel' => 'demi-journées',
+            'pass_unite_journee' => 'journée',
+            'pass_unite_journee_pluriel' => 'journées',
         ];
         $filtres = apply_filters('sresa_textes_blocs', $origine);
         $textes = $origine;
@@ -288,5 +304,90 @@ class Sresa_Blocs {
             return '';
         }
         return self::ouverture('div', ['sresa-tarifs'], $atts) . $html . '</div>';
+    }
+
+    // ---------- [sresa_pass] ----------
+
+    /** Les lignes d'un Pass : « 5 journées par mois », « journées en illimité ». Une ligne sans quantité ni illimité est omise. */
+    private static function lignes_pass($base, array $t) {
+        $nombre = self::lire($base . 'lignes');
+        $nombre = preg_match('/^[0-9]{1,2}$/D', $nombre) === 1 ? min((int) $nombre, Sresa_Tarifs::LIGNES_MAX) : 0;
+        $lignes = '';
+        for ($rang = 1; $rang <= $nombre; $rang++) {
+            $ligne = $base . 'ligne_' . $rang . '_';
+            $unite = self::lire($ligne . 'unite');
+            if (self::lire($ligne . 'illimite') === '1') {
+                $lignes .= '<li class="sresa-pass__ligne sresa-pass__ligne--illimite">'
+                    . ($unite !== '' ? '<span class="sresa-pass__unite">' . esc_html(self::unite($t, 'pass_unite_', $unite, true)) . '</span> ' : '')
+                    . '<span class="sresa-pass__illimite">' . esc_html($t['pass_illimite']) . '</span></li>';
+                continue;
+            }
+            $quantite = self::nombre(self::lire($ligne . 'quantite_mensuelle'));
+            if ($quantite === null) {
+                continue;
+            }
+            $pluriel = !in_array($quantite[1], ['0', '1'], true);
+            $lignes .= '<li class="sresa-pass__ligne"><span class="sresa-pass__quantite">' . esc_html($quantite[0]) . '</span>'
+                . ($unite !== '' ? ' <span class="sresa-pass__unite">' . esc_html(self::unite($t, 'pass_unite_', $unite, $pluriel)) . '</span>' : '')
+                . ' <span class="sresa-pass__periode">' . esc_html($t['pass_par_mois']) . '</span></li>';
+        }
+        return $lignes === '' ? '' : '<ul class="sresa-pass__lignes">' . $lignes . '</ul>';
+    }
+
+    /** Le bloc d'UN Pass. Le TTC est celui qui est enregistré : absent, il n'est pas calculé ; sans HT, il n'est pas rendu. */
+    private static function bloc_pass($slug, array $t) {
+        $base = 'sresa_pass_' . $slug . '_';
+        $html = '';
+        $nom = self::lire($base . 'nom');
+        if ($nom !== '') {
+            $html .= '<h3 class="sresa-pass__nom">' . esc_html($nom) . '</h3>';
+        }
+        $descriptif = self::lire($base . 'descriptif');
+        if ($descriptif !== '') {
+            $html .= '<p class="sresa-pass__descriptif">' . esc_html($descriptif) . '</p>';
+        }
+        $html .= self::lignes_pass($base, $t);
+        $engagement = self::lire($base . 'engagement_mois');
+        if (preg_match('/^[1-9][0-9]{0,2}$/D', $engagement) === 1) {
+            $html .= '<p class="sresa-pass__engagement"><span class="sresa-pass__libelle">' . esc_html($t['pass_engagement']) . '</span> '
+                . '<span class="sresa-pass__duree">' . esc_html($engagement . ' ' . $t['pass_mois']) . '</span></p>';
+        }
+        $par_mois = self::lire($base . 'unite_prix') === 'mois';
+        $prix = '';
+        foreach (['engage', 'libre'] as $genre) {
+            $ht = self::montant('sresa-pass', self::lire($base . 'prix_ht_mensuel_' . $genre), $t['pass_devise_ht']);
+            if ($ht === '') {
+                continue;
+            }
+            $ttc = self::montant('sresa-pass', self::lire($base . 'prix_ttc_mensuel_' . $genre), $t['pass_devise_ttc']);
+            $prix .= '<li class="sresa-pass__prix sresa-pass__prix--' . $genre . '">'
+                . '<span class="sresa-pass__libelle">' . esc_html($t['pass_' . $genre]) . '</span> ' . $ht
+                . ($par_mois ? ' <span class="sresa-pass__periode">' . esc_html($t['pass_par_mois']) . '</span>' : '')
+                . ($ttc !== '' ? ' <span class="sresa-pass__ttc">' . $ttc . '</span>' : '') . '</li>';
+        }
+        if ($prix !== '') {
+            $html .= '<ul class="sresa-pass__tarifs">' . $prix . '</ul>';
+        }
+        if ($html === '') {
+            return '';
+        }
+        return '<section class="' . esc_attr('sresa-pass__offre sresa-pass__offre--' . $slug) . '">' . $html . '</section>';
+    }
+
+    /**
+     * [sresa_pass nom="…" ordre="…" class="…" id="…"] — un bloc par Pass de la liste
+     * « sresa_pass_liste ». nom="…" : ce Pass seul. Rien à rendre → la CHAÎNE VIDE.
+     */
+    public static function shortcode_pass($atts = []) {
+        $atts = Sresa_Parametres::attributs($atts, ['nom' => '', 'ordre' => ''], 'sresa_pass');
+        $textes = self::textes();
+        $html = '';
+        foreach (self::choisir(self::liste('sresa_pass_liste'), $atts['nom'], $atts['ordre']) as $slug) {
+            $html .= self::bloc_pass($slug, $textes);
+        }
+        if ($html === '') {
+            return '';
+        }
+        return self::ouverture('div', ['sresa-pass'], $atts) . $html . '</div>';
     }
 }
