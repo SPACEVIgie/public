@@ -536,6 +536,20 @@
     return h(['<div class="spme-banner ', classe, '" style="margin-top:8px;">', esc(motif.texte), '</div>']);
   }
 
+  // (2.6.0) Réservation ANNULÉE : le montant retenu, tel que GET /client/reservations/:id le sert au
+  // premier niveau (`frais_annulation_ttc`, un nombre). 0 est une valeur : « Aucun frais ». Champ
+  // absent, nul, négatif ou autre chose qu'un nombre (annulation ancienne, montant inconnu) : aucune
+  // ligne — on n'affiche pas ce qu'on ne sait pas. Jamais sur une réservation qui n'est pas annulée,
+  // demande d'annulation en cours comprise. Seul le DÉTAIL porte ce champ : la liste ne le lit pas.
+  function renderFraisAnnulation(d) {
+    if (!estAnnulee(d)) return '';
+    var frais = d.frais_annulation_ttc;
+    if (typeof frais !== 'number' || frais < 0) return '';
+    var texte = frais === 0 ? 'Aucun frais' : eurosFr(frais, 'TTC');
+    if (!texte) return '';
+    return h(['<div class="spme-detail-line spme-detail-frais"><span>Frais d\'annulation retenus</span><span>', esc(texte), '</span></div>']);
+  }
+
   // ===================== AGENDA (2.5.0) =====================
   // « Ajouter à mon agenda », sur le détail d'une réservation CONFIRMÉE, À VENIR et NON ANNULÉE : un
   // fichier .ics, un lien Google Agenda et UN lien Outlook (compte professionnel). Tout est composé ICI,
@@ -595,6 +609,12 @@
     return !!d && d.statut_reservation === 'confirme';
   }
 
+  // (2.6.0) Une demande d'annulation est en cours (LABELS_ANNULATION, plus haut) : le bouton n'est pas
+  // proposé, que le serveur serve encore l'adresse de la salle ou non — la règle ne dépend plus de lui.
+  function annulationDemandee(d) {
+    return !!d && d.statut_annulation === 'demande_annulation_client';
+  }
+
   // (2.5.1) L'adresse de la salle, sur UNE ligne (une adresse saisie sur deux lignes reste une adresse) ;
   // '' si l'API ne l'a pas servie : absente, nulle, vide, ou autre chose qu'un texte.
   function adresseAgenda(d) {
@@ -611,6 +631,7 @@
   // pour une réservation dont l'adresse de la salle n'est pas servie.
   function joursAgenda(d) {
     if (!estConfirmee(d) || estAnnulee(d) || d.est_passee) return [];
+    if (annulationDemandee(d)) return [];
     if (!adresseAgenda(d)) return [];
     var aujourdhui = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(d.aujourdhui_iso || '')) ? String(d.aujourdhui_iso) : '';
     var liste = [];
@@ -634,7 +655,8 @@
     if (!e.bornes && e.creneau) lignes.push('Créneau : ' + e.creneau + '.');
     lignes.push(AGENDA_AVIS);
     if (cfg.pageUrl) lignes.push('Mon espace : ' + PAGE_URL);
-    return { titre: 'Réservation S-PACE — ' + (d.espace_nom || ref), lieu: adresseAgenda(d), description: lignes.join('\n') };
+    // (2.6.0) Même intitulé que l'événement joint au courriel de confirmation.
+    return { titre: 'Réservation de salle S-PACE — ' + (d.espace_nom || ref), lieu: adresseAgenda(d), description: lignes.join('\n') };
   }
 
   // --- Fichier .ics (RFC 5545) : texte échappé, lignes pliées à 75 octets, fins de ligne CRLF.
@@ -889,6 +911,7 @@
       montant ? h(['<div class="spme-detail-line"><span>Montant</span><span>',
         montant.ht ? h(['<span class="spme-montant-ht">', montant.ht, '</span> · ']) : '',
         montant.ttc, '</span></div>']) : '',
+      renderFraisAnnulation(d),
       renderAgenda(d),
       gestesIndisponibles ? h(['<div class="spme-banner spme-info" style="margin-top:8px;">',
         "Modification de l'effectif et suppression de jour temporairement indisponibles. Contactez-nous si besoin.",
