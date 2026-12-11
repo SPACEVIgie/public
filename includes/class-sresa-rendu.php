@@ -180,9 +180,19 @@ class Sresa_Rendu {
     }
 
     /** Un appel GET ; rend le tableau décodé, ou null (erreur réseau, code ≠ 200, JSON illisible). */
+    /**
+     * (2.7.0) La clé d'API des lectures faites PAR LE SERVEUR : la clé propre au serveur
+     * (constante de wp-config.php, sinon réglage masqué — Sresa_Tarifs_WP::cle_serveur) ; à défaut,
+     * la clé du tunnel. La clé propre au serveur n'est lue QU'ICI : elle ne part dans aucun script.
+     */
+    public static function cle_serveur() {
+        $propre = class_exists('Sresa_Tarifs_WP') ? Sresa_Tarifs_WP::cle_serveur() : '';
+        return $propre !== '' ? $propre : (string) get_option(SPACE_RESERVATION_OPTION_API_KEY, '');
+    }
+
     private static function interroger($url) {
         $entetes = [];
-        $cle_api = (string) get_option(SPACE_RESERVATION_OPTION_API_KEY, '');
+        $cle_api = self::cle_serveur();
         if ($cle_api !== '') {
             $entetes['X-Space-Api-Key'] = $cle_api;
         }

@@ -42,6 +42,12 @@ class Sresa_Synchro_Admin {
             'sanitize_callback' => ['Sresa_Synchro_WP', 'sanitize_types'],
             'default' => '',
         ]);
+        // (2.7.0) La clé d'API propre au serveur : saisie masquée, jamais réaffichée.
+        register_setting('space_reservation_synchro', Sresa_Tarifs_WP::OPTION_CLE, [
+            'type' => 'string',
+            'sanitize_callback' => ['Sresa_Tarifs_WP', 'sanitize_cle'],
+            'default' => '',
+        ]);
     }
 
     private static function cle_apercu() {
@@ -91,19 +97,26 @@ class Sresa_Synchro_Admin {
         }
         $fiches = Sresa_Synchro_WP::fiches();
         $analyse = Sresa_Synchro::analyser($fiches, $lu['catalogue']);
+        // (2.7.0) Les deux pages d'options, comparées par la même analyse — toujours sans écrire.
+        $options = Sresa_Tarifs_WP::analyser();
         set_transient(self::cle_apercu(), [
             'le' => time(),
             'jeton' => wp_generate_password(20, false),
             'analyse' => $analyse,
+            'options' => $options,
             'catalogue' => $lu['catalogue'],
         ], self::APERCU_DUREE);
-        update_option(Sresa_Synchro_WP::OPTION_DETECTION, Sresa_Synchro::detecter($fiches, $lu['catalogue'], time(), Sresa_Synchro_WP::detection()), false);
+        $detection = Sresa_Synchro::detecter($fiches, $lu['catalogue'], time(), Sresa_Synchro_WP::detection());
+        $detection['options'] = Sresa_Synchro_WP::garder_compte(Sresa_Tarifs::compter($options), Sresa_Synchro_WP::detection());
+        update_option(Sresa_Synchro_WP::OPTION_DETECTION, $detection, false);
         $n = count($analyse['ecarts']);
+        $m = count($options['ecarts']);
         $inconnues = count($analyse['valeurs_inconnues']);
-        return ['ok' => true, 'message' => ($n === 0
-            ? 'Analyse terminée : toutes les fiches rapprochées correspondent à Vigie. Il n\'y a rien à appliquer.'
-            : 'Analyse terminée : ' . $n . ' fiche(s) à mettre à jour. Rien n\'est encore écrit : relisez l\'aperçu, puis cliquez sur « Appliquer ».')
-            . ($inconnues > 0 ? ' Attention : ' . $inconnues . ' espace(s) portent une valeur inconnue, détaillée dans l\'aperçu.' : '')];
+        return ['ok' => true, 'message' => (($n === 0 && $m === 0)
+            ? 'Analyse terminée : les fiches rapprochées et les pages « Tarifs S-PACE » et « Pass Bureau » correspondent à Vigie. Il n\'y a rien à appliquer.'
+            : 'Analyse terminée : ' . $n . ' fiche(s) et ' . $m . ' valeur(s) des pages de tarifs à mettre à jour. Rien n\'est encore écrit : relisez l\'aperçu, puis cliquez sur « Appliquer ».')
+            . ($inconnues > 0 ? ' Attention : ' . $inconnues . ' espace(s) portent une valeur inconnue, détaillée dans l\'aperçu.' : '')
+            . ($options['signalements'] ? ' ' . count($options['signalements']) . ' signalement(s) sur les pages de tarifs, détaillés dans l\'aperçu.' : '')];
     }
 
     /** APPLIQUER : écrit exactement l'aperçu affiché (reconnu par son jeton), puis le journalise. */
@@ -115,20 +128,33 @@ class Sresa_Synchro_Admin {
             return ['ok' => false, 'message' => 'L\'aperçu n\'est plus valable : rien n\'a été écrit. Relancez « Analyser ».'];
         }
         $entree = Sresa_Synchro::appliquer($apercu['analyse'], new Sresa_Synchro_Depot_WP(), self::nom_utilisateur(), time());
+        // (2.7.0) Les pages d'options : les écarts de CE même aperçu, par la porte d'écriture de Sresa_Tarifs.
+        $entree['options'] = Sresa_Tarifs_WP::appliquer(isset($apercu['options']) && is_array($apercu['options']) ? $apercu['options'] : []);
         delete_transient(self::cle_apercu());
-        if (!$entree['fiches']) {
+        if (!$entree['fiches'] && !$entree['options']['champs']) {
             return ['ok' => true, 'message' => 'Il n\'y avait rien à écrire.'];
         }
         Sresa_Synchro_WP::ranger_journal(Sresa_Synchro::journal_ajouter(Sresa_Synchro_WP::journal(), $entree));
         update_option(Sresa_Synchro_WP::OPTION_DERNIERE, (int) $entree['le'], false);
         Sresa_Synchro_WP::rafraichir_detection(isset($apercu['catalogue']) && is_array($apercu['catalogue']) ? $apercu['catalogue'] : null);
         return ['ok' => true, 'message' => 'Synchronisation appliquée : ' . count($entree['fiches']) . ' fiche(s), '
-            . Sresa_Synchro::compter_champs($entree) . ' champ(s) écrits. Elle est au journal ci-dessous et peut être annulée.'];
+            . Sresa_Synchro::compter_champs($entree) . ' champ(s) de fiche et ' . count($entree['options']['champs'])
+            . ' valeur(s) des pages de tarifs écrits. Elle est au journal ci-dessous et peut être annulée.'];
     }
 
     /** ANNULER la dernière synchronisation : chaque champ écrit retrouve sa valeur d'avant. */
     private static function annuler() {
-        $resultat = Sresa_Synchro::annuler_derniere(Sresa_Synchro_WP::journal(), new Sresa_Synchro_Depot_WP(), self::nom_utilisateur(), time());
+        $journal = Sresa_Synchro_WP::journal();
+        $resultat = Sresa_Synchro::annuler_derniere($journal, new Sresa_Synchro_Depot_WP(), self::nom_utilisateur(), time());
+        if ($resultat['fait']) {
+            // (2.7.0) La même entrée, et elle seule : ses valeurs des pages d'options retrouvent leur état d'avant.
+            $derniere = $journal[count($journal) - 1];
+            $options = Sresa_Tarifs_WP::annuler(isset($derniere['options']) ? $derniere['options'] : []);
+            $resultat['restaures'] += $options['restaures'];
+            foreach ($options['conflits'] as $champ) {
+                $resultat['conflits'][] = [0, $champ];
+            }
+        }
         if (!$resultat['fait']) {
             $motifs = [
                 'journal_vide' => 'Le journal est vide : il n\'y a rien à annuler.',
@@ -206,12 +232,21 @@ class Sresa_Synchro_Admin {
             return;
         }
         $d = Sresa_Synchro_WP::detection();
-        if (!is_array($d) || empty($d['nombre']) || (int) $d['nombre'] < 1) {
+        $n = (is_array($d) && !empty($d['nombre'])) ? (int) $d['nombre'] : 0;
+        $m = (is_array($d) && !empty($d['options'])) ? (int) $d['options'] : 0;
+        if ($n < 1 && $m < 1) {
             return;
         }
-        $n = (int) $d['nombre'];
+        $phrases = [];
+        if ($n >= 1) {
+            $phrases[] = $n . ($n > 1 ? ' fiches ne correspondent plus à Vigie' : ' fiche ne correspond plus à Vigie');
+        }
+        if ($m >= 1) {
+            $phrases[] = $m . ($m > 1 ? ' valeurs des pages « Tarifs S-PACE » et « Pass Bureau » ne correspondent plus à Vigie'
+                : ' valeur des pages « Tarifs S-PACE » et « Pass Bureau » ne correspond plus à Vigie');
+        }
         echo '<div class="notice notice-warning"><p>'
-            . esc_html($n . ($n > 1 ? ' fiches ne correspondent plus à Vigie' : ' fiche ne correspond plus à Vigie')
+            . esc_html(implode(' ; ', $phrases)
                 . ' (contrôle du ' . self::date(isset($d['le']) ? $d['le'] : 0) . '). Dernière synchronisation : '
                 . self::date(get_option(Sresa_Synchro_WP::OPTION_DERNIERE, 0)) . '. ')
             . '<a href="' . esc_url(self::adresse()) . '">' . esc_html('Voir et synchroniser') . '</a></p></div>';
@@ -221,11 +256,13 @@ class Sresa_Synchro_Admin {
         if (!current_user_can(self::CAPACITE)) {
             return;
         }
-        $onglet = (isset($_GET['onglet']) && $_GET['onglet'] === 'rapprochement') ? 'rapprochement' : 'synchro'; // phpcs:ignore WordPress.Security.NonceVerification
+        $onglet = (isset($_GET['onglet']) && in_array($_GET['onglet'], ['rapprochement', 'tarifs', 'pass'], true)) ? $_GET['onglet'] : 'synchro'; // phpcs:ignore WordPress.Security.NonceVerification
         echo '<div class="wrap"><h1>' . esc_html('S-PACE Synchronisation Vigie') . '</h1>';
         echo '<h2 class="nav-tab-wrapper">'
             . '<a class="nav-tab' . ($onglet === 'synchro' ? ' nav-tab-active' : '') . '" href="' . esc_url(self::adresse()) . '">' . esc_html('Synchronisation') . '</a>'
             . '<a class="nav-tab' . ($onglet === 'rapprochement' ? ' nav-tab-active' : '') . '" href="' . esc_url(self::adresse('rapprochement')) . '">' . esc_html('Rapprochement') . '</a>'
+            . '<a class="nav-tab' . ($onglet === 'tarifs' ? ' nav-tab-active' : '') . '" href="' . esc_url(self::adresse('tarifs')) . '">' . esc_html('Tarifs S-PACE') . '</a>'
+            . '<a class="nav-tab' . ($onglet === 'pass' ? ' nav-tab-active' : '') . '" href="' . esc_url(self::adresse('pass')) . '">' . esc_html('Pass Bureau') . '</a>'
             . '</h2>';
         $message = get_transient(self::cle_message());
         if (is_array($message) && isset($message['message'])) {
@@ -234,6 +271,8 @@ class Sresa_Synchro_Admin {
         }
         if ($onglet === 'rapprochement') {
             self::page_rapprochement();
+        } elseif ($onglet === 'tarifs' || $onglet === 'pass') {
+            self::page_valeurs($onglet);
         } else {
             self::page_synchro();
         }
@@ -242,11 +281,12 @@ class Sresa_Synchro_Admin {
 
     private static function page_synchro() {
         $d = Sresa_Synchro_WP::detection();
-        echo '<p>' . esc_html('Les données factuelles des fiches (nom, type, capacité, surface, taille, prix, disponibilité) viennent de Vigie. Rien n\'est écrit sans votre clic : « Analyser » compare, « Appliquer » écrit ce que l\'aperçu montre.') . '</p>';
+        echo '<p>' . esc_html('Les données factuelles des fiches (nom, type, capacité, surface, taille, prix, disponibilité) viennent de Vigie. Rien n\'est écrit sans votre clic : « Synchroniser depuis Vigie » compare et montre l\'aperçu des écarts, « Appliquer » écrit ce que l\'aperçu montre. Les pages « Tarifs S-PACE » et « Pass Bureau » suivent le même bouton.') . '</p>';
         echo '<p><strong>' . esc_html('Dernière synchronisation : ') . '</strong>' . esc_html(self::date(get_option(Sresa_Synchro_WP::OPTION_DERNIERE, 0)))
             . ' &nbsp;·&nbsp; <strong>' . esc_html('Dernier contrôle automatique : ') . '</strong>';
         if (is_array($d) && !empty($d['le'])) {
-            echo esc_html(self::date($d['le']) . ' — ' . (int) $d['nombre'] . ' fiche(s) en écart');
+            echo esc_html(self::date($d['le']) . ' — ' . (int) $d['nombre'] . ' fiche(s) en écart'
+                . (isset($d['options']) && is_int($d['options']) ? ', ' . $d['options'] . ' valeur(s) des pages de tarifs en écart' : ''));
             if (isset($d['etat']) && $d['etat'] === 'indisponible') {
                 echo esc_html(' (le dernier essai, le ' . self::date(isset($d['essai_le']) ? $d['essai_le'] : 0) . ', n\'a pas joint Vigie)');
             }
@@ -254,7 +294,7 @@ class Sresa_Synchro_Admin {
             echo esc_html('pas encore fait');
         }
         echo '</p>';
-        echo self::bouton('analyser', 'Analyser', 'button button-primary'); // phpcs:ignore WordPress.Security.EscapeOutput -- construit échappé
+        echo self::bouton('analyser', 'Synchroniser depuis Vigie', 'button button-primary'); // phpcs:ignore WordPress.Security.EscapeOutput -- construit échappé
 
         $apercu = get_transient(self::cle_apercu());
         if (is_array($apercu) && isset($apercu['analyse']['ecarts'], $apercu['jeton'])) {
@@ -289,8 +329,45 @@ class Sresa_Synchro_Admin {
                     }
                 }
                 echo '</tbody></table><p></p>';
-                echo self::bouton('appliquer', 'Appliquer ces ' . count($analyse['ecarts']) . ' mise(s) à jour', 'button button-primary', ['jeton' => (string) $apercu['jeton']], // phpcs:ignore WordPress.Security.EscapeOutput
-                    'Écrire ces valeurs dans les fiches ? Vous pourrez annuler cette synchronisation ensuite.');
+            }
+            // (2.7.0) Les pages d'options : signalements, puis écarts. Un aperçu d'avant ce lot n'a pas cette clé.
+            $options = (isset($apercu['options']) && is_array($apercu['options']) && isset($apercu['options']['ecarts']) && is_array($apercu['options']['ecarts']))
+                ? $apercu['options'] : ['ecarts' => [], 'signalements' => [], 'etats' => []];
+            echo '<h3>' . esc_html('Pages « Tarifs S-PACE » et « Pass Bureau » — ' . count($options['ecarts']) . ' valeur(s) à mettre à jour') . '</h3>';
+            $sources = ['catalogue' => 'les tarifs par taille', 'options' => 'les options tarifées', 'pass' => 'les Pass'];
+            $muettes = [];
+            foreach ($sources as $source => $nom) {
+                if (isset($options['etats'][$source]) && in_array($options['etats'][$source], ['indisponible', 'illisible'], true)) {
+                    $muettes[] = $nom;
+                }
+            }
+            if ($muettes) {
+                echo '<div class="notice notice-warning inline"><p>' . esc_html('Vigie n\'a pas répondu pour ' . implode(', ', $muettes) . ' : ces valeurs ne sont ni comparées ni modifiées.') . '</p></div>';
+            }
+            if (!empty($options['signalements']) && is_array($options['signalements'])) {
+                echo '<div class="notice notice-warning inline"><ul style="list-style:disc;margin-left:20px;">';
+                foreach ($options['signalements'] as $phrase) {
+                    echo '<li>' . esc_html(is_scalar($phrase) ? (string) $phrase : '') . '</li>';
+                }
+                echo '</ul></div>';
+            }
+            if ($options['ecarts']) {
+                $titres = Sresa_Tarifs_WP::pages();
+                echo '<table class="widefat striped" style="max-width:1100px;"><thead><tr><th>' . esc_html('Page') . '</th><th>' . esc_html('Valeur')
+                    . '</th><th>' . esc_html('Champ') . '</th><th>' . esc_html('Valeur actuelle') . '</th><th>' . esc_html('Nouvelle valeur') . '</th></tr></thead><tbody>';
+                foreach ($options['ecarts'] as $champ => $c) {
+                    if (!is_array($c)) {
+                        continue;
+                    }
+                    $page = (isset($c['page']) && isset($titres[$c['page']])) ? $titres[$c['page']][0] : '';
+                    echo '<tr><td>' . esc_html($page) . '</td><td>' . esc_html(isset($c['libelle']) ? (string) $c['libelle'] : '') . '</td><td><code>' . esc_html((string) $champ) . '</code></td><td>'
+                        . self::valeur(isset($c['avant']) ? $c['avant'] : null) . '</td><td>' . self::valeur(isset($c['apres']) ? $c['apres'] : null) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
+                }
+                echo '</tbody></table><p></p>';
+            }
+            if ($analyse['ecarts'] || $options['ecarts']) {
+                echo self::bouton('appliquer', 'Appliquer ces ' . (count($analyse['ecarts']) + count($options['ecarts'])) . ' mise(s) à jour', 'button button-primary', ['jeton' => (string) $apercu['jeton']], // phpcs:ignore WordPress.Security.EscapeOutput
+                    'Écrire ces valeurs dans les fiches et les pages de tarifs ? Vous pourrez annuler cette synchronisation ensuite.');
             }
         }
 
@@ -309,6 +386,10 @@ class Sresa_Synchro_Admin {
                 $e = $journal[$i];
                 $titre = self::date(isset($e['le']) ? $e['le'] : 0) . ' — par ' . (isset($e['par']) ? $e['par'] : '') . ' — '
                     . count($e['fiches']) . ' fiche(s), ' . Sresa_Synchro::compter_champs($e) . ' champ(s)';
+                $valeurs = (isset($e['options']['champs']) && is_array($e['options']['champs'])) ? $e['options']['champs'] : [];
+                if ($valeurs) {
+                    $titre .= ', ' . count($valeurs) . ' valeur(s) des pages de tarifs';
+                }
                 if (!empty($e['annulee_le'])) {
                     $titre .= ' — ANNULÉE le ' . self::date($e['annulee_le']) . ' par ' . (isset($e['annulee_par']) ? $e['annulee_par'] : '');
                 }
@@ -321,6 +402,13 @@ class Sresa_Synchro_Admin {
                             . esc_html(isset($libelles[$champ]) ? $libelles[$champ][2] : $champ) . '</td><td>' . self::valeur($c['avant']) . '</td><td>' . self::valeur($c['apres']) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
                     }
                 }
+                foreach ($valeurs as $champ => $c) {
+                    if (!is_array($c)) {
+                        continue;
+                    }
+                    echo '<tr><td>' . esc_html(Sresa_Tarifs::page_de($champ) === 'pass' ? 'Pass Bureau' : 'Tarifs S-PACE') . '</td><td><code>' . esc_html((string) $champ) . '</code></td><td>'
+                        . esc_html(isset($c['libelle']) ? (string) $c['libelle'] : '') . '</td><td>' . self::valeur(isset($c['avant']) ? $c['avant'] : null) . '</td><td>' . self::valeur(isset($c['apres']) ? $c['apres'] : null) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
+                }
                 echo '</tbody></table></details>';
             }
         }
@@ -331,9 +419,41 @@ class Sresa_Synchro_Admin {
             . '<input type="text" class="regular-text" id="sresa_synchro_types" name="' . esc_attr(Sresa_Synchro_WP::OPTION_TYPES) . '" value="'
             . esc_attr((string) get_option(Sresa_Synchro_WP::OPTION_TYPES, '')) . '" placeholder="project">'
             . '<p class="description">' . esc_html('Identifiants des types de contenu qui portent les fiches, séparés par une virgule. Vide : toutes les pages et contenus publics qui portent le champ « ' . Sresa_Synchro::CHAMP_CODE . ' ». Renseigné : toutes les fiches de ces types sont lues, même sans code (elles apparaissent alors au rapprochement).') . '</p>'
-            . '</td></tr></table>';
+            . '</td></tr>';
+        // (2.7.0) La clé d'API du serveur : champ de mot de passe TOUJOURS VIDE — la clé enregistrée n'est jamais réécrite dans la page.
+        echo '<tr><th scope="row"><label for="sresa_synchro_cle">' . esc_html('Clé d\'API du serveur') . '</label></th><td>';
+        if (Sresa_Tarifs_WP::cle_par_constante()) {
+            echo '<p>' . esc_html('Définie dans wp-config.php (constante ' . Sresa_Tarifs_WP::CONSTANTE_CLE . ') : elle ne se saisit pas ici.') . '</p>';
+        } else {
+            $posee = Sresa_Tarifs_WP::cle_serveur() !== '';
+            echo '<input type="password" class="regular-text" id="sresa_synchro_cle" name="' . esc_attr(Sresa_Tarifs_WP::OPTION_CLE) . '" value="" autocomplete="new-password">'
+                . '<p class="description">' . esc_html($posee
+                    ? 'Une clé est enregistrée. Elle n\'est jamais réaffichée. Laissez vide pour la garder ; saisissez-en une autre pour la remplacer.'
+                    : 'Aucune clé propre au serveur n\'est enregistrée : la synchronisation utilise la clé du tunnel.') . '</p>'
+                . '<label><input type="checkbox" name="' . esc_attr(Sresa_Tarifs_WP::CASE_EFFACER) . '" value="1"> ' . esc_html('Effacer la clé enregistrée') . '</label>'
+                . '<p class="description">' . esc_html('Cette clé sert aux seules lectures faites par le serveur (synchronisation et contrôle quotidien). Elle ne part dans aucune page ni aucun script. Elle peut aussi être posée dans wp-config.php : define(\'' . Sresa_Tarifs_WP::CONSTANTE_CLE . '\', \'…\');') . '</p>';
+        }
+        echo '</td></tr></table>';
         submit_button('Enregistrer le réglage');
         echo '</form>';
+    }
+
+    /** (2.7.0) Onglets « Tarifs S-PACE » et « Pass Bureau » : les valeurs enregistrées, en lecture seule. */
+    private static function page_valeurs($page) {
+        $titres = Sresa_Tarifs_WP::pages();
+        echo '<p>' . esc_html('Cette page ne modifie rien. Elle montre les valeurs de « ' . $titres[$page][0] . ' » telles que la dernière synchronisation les a écrites. Dernière synchronisation : '
+            . self::date(get_option(Sresa_Synchro_WP::OPTION_DERNIERE, 0)) . '.') . '</p>';
+        $valeurs = Sresa_Tarifs_WP::valeurs($page);
+        if (!$valeurs) {
+            echo '<p><em>' . esc_html('Aucune valeur n\'a encore été synchronisée. Onglet « Synchronisation » : « Synchroniser depuis Vigie », puis « Appliquer ».') . '</em></p>';
+            return;
+        }
+        echo '<table class="widefat striped" style="max-width:1100px;"><thead><tr><th>' . esc_html('Valeur') . '</th><th>' . esc_html('Champ (à lire avec get_field(…, \'option\'))')
+            . '</th><th>' . esc_html('Valeur enregistrée') . '</th></tr></thead><tbody>';
+        foreach ($valeurs as $champ => $v) {
+            echo '<tr><td>' . esc_html($v['libelle']) . '</td><td><code>' . esc_html($champ) . '</code></td><td>' . self::valeur($v['valeur']) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
+        }
+        echo '</tbody></table>';
     }
 
     private static function page_rapprochement() {

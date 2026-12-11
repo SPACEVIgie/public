@@ -186,9 +186,26 @@ class Sresa_Synchro_WP {
 
     /** Refait le compte des fiches en écart (lecture seule des fiches ; écrit UNE option du plugin). */
     public static function rafraichir_detection($catalogue) {
-        $resultat = Sresa_Synchro::detecter(is_array($catalogue) ? self::fiches() : [], $catalogue, time(), self::detection());
+        $precedent = self::detection();
+        $resultat = Sresa_Synchro::detecter(is_array($catalogue) ? self::fiches() : [], $catalogue, time(), $precedent);
+        // (2.7.0) Les deux pages d'options : un compte de valeurs en écart, en lecture seule. Aucune
+        // source comparable → le dernier compte connu est gardé.
+        $resultat['options'] = self::compte_options($precedent);
         update_option(self::OPTION_DETECTION, $resultat, false);
         return $resultat;
+    }
+
+    /** (2.7.0) Le nombre de valeurs en écart sur les pages d'options ; le précédent si rien n'est comparable. */
+    public static function compte_options($precedent) {
+        return self::garder_compte(Sresa_Tarifs_WP::compter_ecarts(), $precedent);
+    }
+
+    /** Un compte neuf s'il existe (un nombre), sinon celui du contrôle précédent, sinon null. */
+    public static function garder_compte($compte, $precedent) {
+        if ($compte !== null) {
+            return (int) $compte;
+        }
+        return (is_array($precedent) && isset($precedent['options']) && is_int($precedent['options'])) ? $precedent['options'] : null;
     }
 
     /** Tâche quotidienne : compte, n'écrit JAMAIS dans une fiche. Une lecture périmée ne compte pas. */

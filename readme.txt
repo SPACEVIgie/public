@@ -4,7 +4,7 @@ Tags: réservation, salles, coworking
 Requires at least: 5.5
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.6.0
+Stable tag: 2.7.0
 License: GPLv2 or later
 
 Tunnel de réservation en ligne pour S-PACE Business Center.
@@ -66,6 +66,23 @@ dans `[space_mon_espace]` pour l'effacer avant).
   tunnel, ce contrôle n'a lieu qu'à la confirmation, pas à la recherche.
 
 == Changelog ==
+
+= 2.7.0 =
+* Synchronisation Vigie — deux pages d'options, « Tarifs S-PACE » et « Pass Bureau », remplies par
+  le même bouton manuel, renommé « Synchroniser depuis Vigie » : aperçu des écarts avant toute
+  écriture, journal, retour arrière. Rien n'est écrit sans un clic sur « Appliquer ».
+* « Tarifs S-PACE » : la grille par taille (prix standard et prix non remboursable, par unité), le
+  délai et le libellé du tarif non remboursable tels que Vigie les sert, les options tarifées.
+* « Pass Bureau » : les Pass en vente, leurs prix mensuels HT et TTC tels que Vigie les sert —
+  jamais recalculés sur le site.
+* Les valeurs se lisent par `get_field('<champ>', 'option')` ; sans ACF Pro, elles se relisent aux
+  onglets « Tarifs S-PACE » et « Pass Bureau » de Réglages > S-PACE Synchronisation Vigie.
+* Fiches : un groupe de champs « Éditorial » (équipements, horaires), saisi à la main, à côté du
+  groupe « Données S-RESA ». Il n'est pas déclaré si le site porte déjà un champ du même nom.
+* Le contrôle quotidien, en lecture seule, compte aussi les valeurs des deux pages en écart.
+* Clé d'API du serveur : saisie masquée (jamais réaffichée) dans Réglages > S-PACE Synchronisation
+  Vigie, ou constante `SPACE_RESERVATION_SYNCHRO_API_KEY` dans `wp-config.php`. Elle ne sert qu'aux
+  lectures faites par le serveur et ne part dans aucune page ni aucun script.
 
 = 2.6.0 =
 * `[space_mon_espace]` — détail d'une réservation annulée : une ligne « Frais d'annulation retenus »,
