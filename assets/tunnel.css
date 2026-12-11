@@ -220,6 +220,16 @@
 /* (2.6.0) L'invite « Votre code » s'écrit telle quelle, en minuscules : seule la SAISIE reste en
    majuscules. En majuscules, l'invite dépassait du champ rétréci d'un écran étroit (« VOTRE »). */
 .sresa-montage--tunnel .spr-code-row input::placeholder { text-transform: none; }
+/* (11/12/2026, correctif) THÈME. Le champ du code tenait son rendu d'une règle de même poids que
+   celle des champs du thème (une classe et un élément) : quand la feuille du thème passe APRÈS celle
+   du plugin, elle l'emportait (marge intérieure de 2 px, bordure grise, bordure du thème au champ
+   actif). Le rendu est redit ici avec le poids du montage, comme pour le champ e-mail du bloc
+   « Déjà client ? » ; là où il s'appliquait déjà, rien ne change. */
+.sresa-montage--tunnel .spr-code-row input {
+  padding: var(--sresa-espace-10, 10px) var(--sresa-espace-12, 12px); border: 1px solid var(--spr-border);
+  color: var(--spr-text); background: var(--sresa-couleur-blanc, #fff);
+}
+.sresa-montage--tunnel .spr-code-row input:focus { outline: none; border-color: var(--spr-rose); }
 .spr-code-btn { flex-shrink: 0; }
 .spr-code-tag {
   display: inline-flex; align-items: center; padding: var(--sresa-espace-8, 8px) var(--sresa-espace-14, 14px); border-radius: var(--sresa-rayon-pilule, 100px);
