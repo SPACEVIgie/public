@@ -4,7 +4,7 @@ Tags: réservation, salles, coworking
 Requires at least: 5.5
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.4.0
+Stable tag: 2.5.1
 License: GPLv2 or later
 
 Tunnel de réservation en ligne pour S-PACE Business Center.
@@ -66,6 +66,22 @@ dans `[space_mon_espace]` pour l'effacer avant).
   tunnel, ce contrôle n'a lieu qu'à la confirmation, pas à la recherche.
 
 == Changelog ==
+
+= 2.5.1 =
+* `[space_mon_espace]` — « Ajouter à mon agenda » : le lieu de l'événement (fichier .ics, Google
+  Agenda, Outlook) est l'adresse de la salle, et non plus son nom. Sans adresse connue pour la
+  réservation, le bouton n'est pas proposé.
+
+= 2.5.0 =
+* `[space_mon_espace]` — détail d'une réservation confirmée et à venir : nouveau bouton
+  « Ajouter à mon agenda », qui propose un fichier .ics, un lien Google Agenda et un lien Outlook.
+  Un événement par jour de réservation, à l'heure de Paris ; le code d'accès n'y figure jamais.
+  L'écran rappelle que l'événement ne suit pas une modification ou une annulation. Pas de bouton
+  sur une réservation qui n'est pas confirmée (option, devis envoyé…), annulée ou passée.
+* `[space_mon_espace]` — détail d'une réservation annulée : la pastille « Définitif » et les
+  commandes de modification (effectif, jour, pauses, aménagement) ne sont plus affichées.
+* `[space_mon_espace]` — détail : un libellé (« Montant », « Participants ») ne touche plus sa
+  valeur sur un écran étroit.
 
 = 2.4.0 =
 * `[space_reservation]` — le bandeau « Connecté » porte un bouton « Se déconnecter », comme
