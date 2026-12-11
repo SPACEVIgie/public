@@ -102,6 +102,15 @@
    suffit, elle reste à droite du nom comme avant. */
 .sresa-montage--tunnel .spr-room-option .spr-room-name { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sresa-espace-8, 8px); row-gap: var(--sresa-espace-4, 4px); }
 .sresa-montage--tunnel .spr-room-option .spr-room-tag { margin-left: 0; white-space: normal; line-height: normal; }
+/* (11/12/2026, correctif) TÉLÉPHONE — carte d'espace. Le prix ne se coupe pas et ne rétrécit pas :
+   dans une colonne étroite il ne laissait au texte que quelques dizaines de pixels — « Capacité
+   8 personnes » sur trois lignes ou plus (un mot coupé quand le thème coupe les mots longs), le nom
+   sous le prix, la pastille sur trois à cinq lignes. Le texte garde désormais une largeur de base
+   (--sresa-salle-texte-base, 120 px) ; quand le texte et le prix ne tiennent plus côte à côte, le
+   prix passe sous le texte, calé à droite. Dès que la place suffit, rien ne change. */
+.sresa-montage--tunnel .spr-room-option { flex-wrap: wrap; row-gap: var(--sresa-espace-4, 4px); }
+.sresa-montage--tunnel .spr-room-option .spr-room-main { flex: 1 1 var(--sresa-salle-texte-base, 120px); }
+.sresa-montage--tunnel .spr-room-option .spr-room-price { margin-left: auto; }
 .spr-hint { font-size: 12.5px; color: var(--spr-text-soft); margin: -8px 0 var(--sresa-espace-14, 14px); }
 
 .spr-tarif-box {
