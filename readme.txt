@@ -4,7 +4,7 @@ Tags: réservation, salles, coworking
 Requires at least: 5.5
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.5.1
+Stable tag: 2.6.0
 License: GPLv2 or later
 
 Tunnel de réservation en ligne pour S-PACE Business Center.
@@ -66,6 +66,16 @@ dans `[space_mon_espace]` pour l'effacer avant).
   tunnel, ce contrôle n'a lieu qu'à la confirmation, pas à la recherche.
 
 == Changelog ==
+
+= 2.6.0 =
+* `[space_mon_espace]` — détail d'une réservation annulée : une ligne « Frais d'annulation retenus »,
+  sous la ligne « Montant », donne le montant retenu ; « Aucun frais » quand il est nul. Quand le
+  montant n'est pas connu, la ligne n'est pas affichée.
+* `[space_mon_espace]` — « Ajouter à mon agenda » n'est pas proposé tant qu'une demande d'annulation
+  est en cours. Le titre de l'événement devient « Réservation de salle S-PACE — » suivi du nom de la
+  salle, comme dans le courriel de confirmation.
+* `[space_reservation]` — code promo : l'invite « Votre code » s'écrit en minuscules ; la saisie
+  reste en majuscules.
 
 = 2.5.1 =
 * `[space_mon_espace]` — « Ajouter à mon agenda » : le lieu de l'événement (fichier .ics, Google
