@@ -122,6 +122,14 @@ Sresa_Affichage::brancher();
 require_once __DIR__ . '/includes/class-sresa-shortcode.php';
 Sresa_Shortcode::brancher();
 
+/**
+ * Tarifs et Pass sur les pages du site : [sresa_option]. Rendu serveur, sans script ni feuille de style : lecture
+ * des options « sresa_tarifs_… » et « sresa_pass_… » que la synchronisation ci-dessus a écrites
+ * (liste blanche). Aucun appel à l'API ni à ACF au rendu d'une page, aucune écriture.
+ */
+require_once __DIR__ . '/includes/class-sresa-blocs.php';
+Sresa_Blocs::brancher();
+
 // Un <div> de montage ne reste pas dans le <p> ou le <span> où l'éditeur a posé le shortcode :
 // après le rendu des shortcodes (the_content, priorité 11) et sur les modèles du Theme Builder.
 add_filter('the_content', ['Sresa_Rendu', 'deballer'], 12);
@@ -296,6 +304,10 @@ function space_reservation_liste_shortcodes() {
         [
             'shortcode' => '[space_valeur champ="sresa_prix_journee_ht"]',
             'role' => "Sur la fiche d'un espace : un prix, la surface, la capacité, la remise ou le délai du tarif non remboursable, écrit à la française avec son unité (« 12,50 € HT », « 1 250 € HT », « 18,50 m² », « 21 jours »). Rien ne s'affiche si le champ est vide. Attributs facultatifs : decimales=\"0\" ou \"2\" pour forcer ; suffixe=\"\" pour retirer l'unité ; id pour désigner une autre fiche par son numéro.",
+        ],
+        [
+            'shortcode' => '[sresa_option champ="sresa_tarifs_nr_delai_min_jours"]',
+            'role' => "Une valeur des pages « Tarifs S-PACE » et « Pass Bureau » (synchronisées depuis Vigie), seule, là où le shortcode est posé. format=\"prix\" l'écrit à la française, sans symbole (« 78,75 », « 180 »). Seuls les champs « sresa_tarifs_… » et « sresa_pass_… » se lisent — leur nom exact figure dans Réglages → S-PACE Synchronisation Vigie. Rien ne s'affiche si le champ est vide. Fonctionne sans le réglage « ACF Shortcode ».",
         ],
     ];
 }
