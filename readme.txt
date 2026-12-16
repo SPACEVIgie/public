@@ -83,6 +83,7 @@ dans `[space_mon_espace]` pour l'effacer avant).
 * Clé d'API du serveur : saisie masquée (jamais réaffichée) dans Réglages > S-PACE Synchronisation
   Vigie, ou constante `SPACE_RESERVATION_SYNCHRO_API_KEY` dans `wp-config.php`. Elle ne sert qu'aux
   lectures faites par le serveur et ne part dans aucune page ni aucun script.
+* `[sresa_tarifs]` — le libellé affiché « Tarif standard » devient « Tarif flexible ».
 
 = 2.6.0 =
 * `[space_mon_espace]` — détail d'une réservation annulée : une ligne « Frais d'annulation retenus »,

@@ -76,7 +76,7 @@ class Sresa_Blocs {
             'tarifs_heure' => 'Heure',
             'tarifs_demi_journee' => 'Demi-journée',
             'tarifs_journee' => 'Journée',
-            'tarifs_standard' => 'Tarif standard',
+            'tarifs_standard' => 'Tarif flexible',
             'tarifs_non_remboursable' => 'Tarif non remboursable',
             'tarifs_devise' => '€ HT',
             'tarifs_delai_avant' => 'Tarif non remboursable : réservation au moins',
