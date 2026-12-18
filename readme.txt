@@ -4,7 +4,7 @@ Tags: réservation, salles, coworking
 Requires at least: 5.5
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.7.0
+Stable tag: 2.7.1
 License: GPLv2 or later
 
 Tunnel de réservation en ligne pour S-PACE Business Center.
@@ -66,6 +66,14 @@ dans `[space_mon_espace]` pour l'effacer avant).
   tunnel, ce contrôle n'a lieu qu'à la confirmation, pas à la recherche.
 
 == Changelog ==
+
+= 2.7.1 =
+* Mention du Pass Bureau, sous réglage : une case « Afficher la mention du Pass Bureau » dans
+  Réglages → S-PACE Réservation, DÉCOCHÉE par défaut. Cochée, le shortcode `[sresa_pass]` ajoute
+  sous les Pass la phrase « Bientôt, payez vos réservations en crédit Pass Bureau. » (texte
+  reformulable par le filtre `sresa_textes_blocs`, clé `pass_mention_credit`).
+* Case décochée : le rendu de `[sresa_pass]` est identique à celui de la 2.7.0. Aucun prix, aucun
+  lien, aucun bouton, aucune page n'est ajouté ni modifié.
 
 = 2.7.0 =
 * Synchronisation Vigie — deux pages d'options, « Tarifs S-PACE » et « Pass Bureau », remplies par

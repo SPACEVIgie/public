@@ -2,7 +2,7 @@
 /**
  * Plugin Name: S-PACE Réservation
  * Description: Tunnel de réservation en ligne S-PACE Business Center — shortcode [space_reservation]. Shortcode [space_mon_espace] : espace client complet, sur le site (email → lien → réservations), avec bouton « Nouvelle réservation » vers le tunnel. Shortcode [space_disponibilite] : prochaine date libre d'une salle. Page de réglages : liste des salles réservables avec shortcode prêt à copier. Consomme l'API S-RESA (bloc 9 de la spec).
- * Version: 2.7.0
+ * Version: 2.7.1
  * Author: S-PACE Business Center
  * Text Domain: space-reservation
  * Update URI: https://github.com/SPACEVIgie/public
@@ -12,7 +12,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('SPACE_RESERVATION_VERSION', '2.7.0');
+define('SPACE_RESERVATION_VERSION', '2.7.1');
 // Espace client S-RESA HISTORIQUE (portail Vigie, autre domaine) — repli UNIQUEMENT : n'est plus
 // utilisé quand SPACE_RESERVATION_OPTION_ESPACE_CLIENT_URL (réglage ci-dessous) est renseigné.
 // Conservé pour ne rien casser tant qu'Olivier n'a pas créé la page « Mon espace » du site.
@@ -227,6 +227,12 @@ function space_reservation_register_settings() {
         'sanitize_callback' => ['Sresa_Affichage', 'nettoyer_reglage'],
         'default' => '1',
     ]);
+    // (2.7.1) « Afficher la mention du Pass Bureau » : « 1 » ou « 0 », DÉSACTIVÉ par défaut.
+    register_setting('space_reservation', Sresa_Blocs::OPTION_MENTION_PASS, [
+        'type' => 'string',
+        'sanitize_callback' => ['Sresa_Blocs', 'nettoyer_reglage_mention'],
+        'default' => '0',
+    ]);
 }
 add_action('admin_init', 'space_reservation_register_settings');
 
@@ -436,6 +442,15 @@ function space_reservation_render_settings_page() {
                         <label for="space_reservation_format_francais"><input type="checkbox" id="space_reservation_format_francais" name="<?php echo esc_attr(Sresa_Affichage::OPTION); ?>" value="1"<?php echo Sresa_Affichage::actif() ? ' checked' : ''; ?>>
                         Afficher les nombres au format français</label>
                         <p class="description">Sur les pages publiques, les prix, la surface, la capacité, la remise et le délai des fiches s'affichent avec une virgule et une espace pour les milliers (« 12,50 », « 1 250 ») ; décochez pour revenir au point, la valeur enregistrée ne change dans aucun cas.</p>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row">Mention du Pass Bureau</th>
+                    <td>
+                        <input type="hidden" name="<?php echo esc_attr(Sresa_Blocs::OPTION_MENTION_PASS); ?>" value="0">
+                        <label for="space_reservation_mention_pass"><input type="checkbox" id="space_reservation_mention_pass" name="<?php echo esc_attr(Sresa_Blocs::OPTION_MENTION_PASS); ?>" value="1"<?php echo Sresa_Blocs::mention_pass_active() ? ' checked' : ''; ?>>
+                        Afficher la mention du Pass Bureau</label>
+                        <p class="description">Décoché par défaut. Coché, le shortcode <code>[sresa_pass]</code> ajoute sous les Pass la phrase « <?php echo esc_html(Sresa_Blocs::textes()['pass_mention_credit']); ?> ». Aucun prix, aucun lien, aucun bouton ne change.</p>
                     </td>
                 </tr>
             </table>

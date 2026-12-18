@@ -30,6 +30,28 @@ if (!defined('ABSPATH')) {
 
 class Sresa_Blocs {
 
+    /**
+     * (2.7.1) La mention du Pass Bureau, sous réglage — DÉSACTIVÉE par défaut.
+     * LE TEXTE D'ORIGINE EST ICI, et nulle part ailleurs : le changer = changer cette constante.
+     * Il passe par le filtre « sresa_textes_blocs » (clé « pass_mention_credit ») comme les autres.
+     * Aucune promesse de date ni de prix.
+     */
+    const MENTION_PASS = 'Bientôt, payez vos réservations en crédit Pass Bureau.';
+
+    /** Le réglage « Afficher la mention du Pass Bureau » : « 1 » ou « 0 », « 0 » par défaut. */
+    const OPTION_MENTION_PASS = 'space_reservation_mention_pass';
+
+    /** La mention ne s'affiche que si le réglage vaut « 1 » — absent ou autre valeur : rien. */
+    public static function mention_pass_active() {
+        $valeur = get_option(self::OPTION_MENTION_PASS, '0');
+        return $valeur === '1' || $valeur === 1 || $valeur === true;
+    }
+
+    /** Enregistrement du réglage : « 1 » (coché) ou « 0 » — rien d'autre. */
+    public static function nettoyer_reglage_mention($valeur) {
+        return ($valeur === '1' || $valeur === 1 || $valeur === true || $valeur === 'on') ? '1' : '0';
+    }
+
     public static function brancher() {
         add_shortcode('sresa_option', [__CLASS__, 'shortcode_option']);
         add_shortcode('sresa_tarifs', [__CLASS__, 'shortcode_tarifs']);
@@ -101,6 +123,7 @@ class Sresa_Blocs {
             'pass_unite_demi_journee_pluriel' => 'demi-journées',
             'pass_unite_journee' => 'journée',
             'pass_unite_journee_pluriel' => 'journées',
+            'pass_mention_credit' => self::MENTION_PASS,
         ];
         $filtres = apply_filters('sresa_textes_blocs', $origine);
         $textes = $origine;
@@ -377,6 +400,8 @@ class Sresa_Blocs {
     /**
      * [sresa_pass nom="…" ordre="…" class="…" id="…"] — un bloc par Pass de la liste
      * « sresa_pass_liste ». nom="…" : ce Pass seul. Rien à rendre → la CHAÎNE VIDE.
+     * (2.7.1) Réglage « mention du Pass Bureau » actif : UN paragraphe de mention ferme le bloc,
+     * après le dernier Pass. Réglage inactif, ou aucun Pass à rendre : rendu inchangé.
      */
     public static function shortcode_pass($atts = []) {
         $atts = Sresa_Parametres::attributs($atts, ['nom' => '', 'ordre' => ''], 'sresa_pass');
@@ -387,6 +412,9 @@ class Sresa_Blocs {
         }
         if ($html === '') {
             return '';
+        }
+        if (self::mention_pass_active()) {
+            $html .= '<p class="sresa-pass__mention">' . esc_html($textes['pass_mention_credit']) . '</p>';
         }
         return self::ouverture('div', ['sresa-pass'], $atts) . $html . '</div>';
     }
