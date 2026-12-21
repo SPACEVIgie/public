@@ -53,6 +53,15 @@
   var root = document.getElementById('space-reservation-app');
   if (!root) return;
 
+  // (2.7.2) Accessibilité — les textes NEUFS de ce lot vivent ICI et nulle part ailleurs. Le tunnel
+  // n'a pas de mécanisme de traduction : cet objet est le seul endroit à traduire plus tard.
+  var SPR_A11Y = {
+    email: 'Adresse e-mail',
+    etape: 'Étape {n} sur 5 : {nom}',
+    etapes: { 1: 'Recherche', 2: 'Salle', 3: 'Options', 4: 'Paiement', 5: 'Confirmation', 7: 'Paiement' },
+    confirmation: 'Confirmation'
+  };
+
   // (2.3.0) L'identité gardée d'une page à l'autre — window.SpaceIdentite (assets/identite.js, chargé
   // AVANT ce fichier, le même que pour [space_mon_espace]). Sans lui (script absent d'une page servie
   // par un cache ancien), ces fonctions retombent sur le comportement d'avant : le jeton ne vit que
@@ -979,7 +988,7 @@
       // déjà locataire S-PACE ? » à l'étape Paiement (renderStepPaiement, ci-dessous).
       '<div class="spr-identify-title">Déjà client ?</div>',
       '<div class="spr-identify-sub">Identifiez-vous pour voir vos tarifs dédiés — facultatif, vous pouvez continuer sans.</div>',
-      '<div class="spr-identify-row"><input type="email" id="spr-identify-email" placeholder="votre@email.fr">',
+      '<div class="spr-identify-row"><input type="email" id="spr-identify-email" aria-label="', esc(SPR_A11Y.email), '" autocomplete="email" placeholder="votre@email.fr">',
       '<button class="spr-btn" id="spr-btn-identify">Recevoir mon lien</button></div>',
       '</div>']);
   }
@@ -1021,19 +1030,19 @@
       '<div class="spr-title">Réserver un espace</div>',
       '<div class="spr-subtitle">Recherchez la disponibilité d\'une salle ou d\'un bureau S-PACE.</div>',
       '<div class="spr-grid-2">',
-      '<div class="spr-field"><label>Date</label><input type="date" id="spr-date" value="', esc(s.date), '"></div>',
-      '<div class="spr-field"><label>Type d\'espace</label><select id="spr-type">',
+      '<div class="spr-field"><label for="spr-date">Date</label><input type="date" id="spr-date" value="', esc(s.date), '"></div>',
+      '<div class="spr-field"><label for="spr-type">Type d\'espace</label><select id="spr-type">',
       '<option value="salle_reunion"', s.typeReservation === 'salle_reunion' ? ' selected' : '', '>Salle de réunion</option>',
       '<option value="bureau"', s.typeReservation === 'bureau' ? ' selected' : '', '>Bureau</option>',
       '</select></div>',
       '</div>',
       '<div class="spr-grid-2">',
-      '<div class="spr-field"><label>Durée</label><select id="spr-unite">',
+      '<div class="spr-field"><label for="spr-unite">Durée</label><select id="spr-unite">',
       '<option value="journee"', s.unite === 'journee' ? ' selected' : '', '>Journée complète</option>',
       '<option value="demi_journee"', s.unite === 'demi_journee' ? ' selected' : '', '>Demi-journée</option>',
       '<option value="heure"', s.unite === 'heure' ? ' selected' : '', '>Heures précises</option>',
       '</select></div>',
-      '<div class="spr-field"><label>Effectif</label><input type="number" min="1" id="spr-capacite" value="', esc(s.capaciteMin), '" placeholder="Nombre de personnes"></div>',
+      '<div class="spr-field"><label for="spr-capacite">Effectif</label><input type="number" min="1" id="spr-capacite" value="', esc(s.capaciteMin), '" placeholder="Nombre de personnes"></div>',
       '</div>',
       demiField, heureFields,
       (s.unite !== 'heure' && libelleCreneau()) ? h(['<div class="spr-hint">Horaires : ', esc(libelleCreneau()), '</div>']) : '',
@@ -1052,8 +1061,8 @@
     var rows = state.datesSupp.map(function (d) {
       var demiSel = d.unite === 'demi_journee';
       return h(['<div class="spr-multi-date-row">',
-        '<div class="spr-field"><label>Date</label><input type="date" class="spr-multi-date-date" data-key="', d.key, '" value="', esc(d.date), '"></div>',
-        '<div class="spr-field"><label>Durée</label><select class="spr-multi-date-unite" data-key="', d.key, '">',
+        '<div class="spr-field"><label for="spr-md-date-', d.key, '">Date</label><input type="date" class="spr-multi-date-date" id="spr-md-date-', d.key, '" data-key="', d.key, '" value="', esc(d.date), '"></div>',
+        '<div class="spr-field"><label for="spr-md-unite-', d.key, '">Durée</label><select class="spr-multi-date-unite" id="spr-md-unite-', d.key, '" data-key="', d.key, '">',
         '<option value="journee"', d.unite === 'journee' ? ' selected' : '', '>Journée</option>',
         '<option value="demi_journee"', demiSel ? ' selected' : '', '>Demi-journée</option>',
         '</select></div>',
@@ -1247,7 +1256,7 @@
     return h(['<div class="spr-identify-box">',
       '<div class="spr-identify-title">Rejoindre la liste d\'attente</div>',
       '<div class="spr-identify-sub">Votre email suffit — nous vous préviendrons si ce créneau se libère.</div>',
-      '<div class="spr-identify-row"><input type="email" id="spr-attente-email" placeholder="votre@email.fr">',
+      '<div class="spr-identify-row"><input type="email" id="spr-attente-email" aria-label="', esc(SPR_A11Y.email), '" autocomplete="email" placeholder="votre@email.fr">',
       '<button class="spr-btn spr-primary" id="spr-btn-attente">M\'inscrire</button></div>',
       '</div>']);
   }
@@ -1479,7 +1488,7 @@
         // (31/08, §1) — même titre que renderIdentifyPrompt() : une seule formulation.
         '<div class="spr-identify-title">Déjà client ?</div>',
         '<div class="spr-identify-sub">Identifiez-vous pour accéder à votre crédit salle ou à la facturation fin de mois.</div>',
-        '<div class="spr-identify-row"><input type="email" id="spr-identify-email" placeholder="votre@email.fr">',
+        '<div class="spr-identify-row"><input type="email" id="spr-identify-email" aria-label="', esc(SPR_A11Y.email), '" autocomplete="email" placeholder="votre@email.fr">',
         '<button class="spr-btn" id="spr-btn-identify">Recevoir mon lien</button></div>',
         '</div>']);
     }
@@ -1756,7 +1765,7 @@
         '<div class="spr-field"><label>Nom complet</label><input type="text" id="spr-c-raison" value="', esc(state.contact.raison_sociale), '"></div>',
         '<div class="spr-field"><label>Téléphone</label><input type="tel" id="spr-c-telephone" value="', esc(state.contact.telephone), '"></div>',
         '</div>',
-        '<div class="spr-field"><label>Email</label><input type="email" id="spr-c-email" value="', esc(state.contact.email), '"></div>',
+        '<div class="spr-field"><label for="spr-c-email">Email</label><input type="email" id="spr-c-email" autocomplete="email" value="', esc(state.contact.email), '"></div>',
         '</div>']);
     }
 
@@ -1776,7 +1785,7 @@
         panneauConnu = h(['<div class="spr-identify-box">',
           '<div class="spr-identify-title">Ce SIRET a déjà un compte chez nous.</div>',
           '<div class="spr-identify-sub">Saisissez votre adresse email — nous vous envoyons un lien pour réserver (valable 2 heures).</div>',
-          '<div class="spr-identify-row"><input type="email" id="spr-siret-connu-email" placeholder="votre@email.fr" value="', esc(state.siretConnuEmail), '">',
+          '<div class="spr-identify-row"><input type="email" id="spr-siret-connu-email" aria-label="', esc(SPR_A11Y.email), '" autocomplete="email" placeholder="votre@email.fr" value="', esc(state.siretConnuEmail), '">',
           '<button class="spr-btn" id="spr-btn-siret-connu-envoyer"', state.siretConnuLoading ? ' disabled' : '', '>',
           state.siretConnuLoading ? 'Vérification…' : 'Recevoir mon lien', '</button></div>',
           state.siretConnuMessage ? h(['<div class="spr-hint', state.siretConnuMessage.type === 'erreur' ? ' spr-hint-indispo' : '', '">', esc(state.siretConnuMessage.text), '</div>']) : '',
@@ -1817,7 +1826,7 @@
       '<div class="spr-field"><label>Adresse de facturation</label><input type="text" id="spr-c-adresse" value="', esc(state.contact.adresse_facturation), '"></div>',
       '</div>',
       '<div class="spr-grid-2">',
-      '<div class="spr-field"><label>Email</label><input type="email" id="spr-c-email" value="', esc(state.contact.email), '"></div>',
+      '<div class="spr-field"><label for="spr-c-email">Email</label><input type="email" id="spr-c-email" autocomplete="email" value="', esc(state.contact.email), '"></div>',
       '<div class="spr-field"><label>Téléphone</label><input type="tel" id="spr-c-telephone" value="', esc(state.contact.telephone), '"></div>',
       '</div>',
       '</div>']);
