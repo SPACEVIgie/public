@@ -50,7 +50,9 @@
     return (c && c.url_page) ? c.url_page : CGPS_URL_REPLI;
   }
 
-  var root = document.getElementById('space-reservation-app');
+  // (2.7.2) Un second [space_reservation] sur la page reçoit un id suffixé (Sresa_Rendu) : le tunnel
+  // se monte sur l'id historique, à défaut sur le premier point de montage du tunnel.
+  var root = document.getElementById('space-reservation-app') || document.querySelector('.sresa-montage--tunnel');
   if (!root) return;
 
   // (2.7.2) Accessibilité — les textes NEUFS de ce lot vivent ICI et nulle part ailleurs. Le tunnel
@@ -877,6 +879,41 @@
   }
 
   // ===================== RENDU =====================
+  // (2.7.2) Zone d'annonce pour les lecteurs d'écran : UNE par tunnel, posée à côté du point de
+  // montage (render() réécrit root.innerHTML : une zone à l'intérieur serait détruite à chaque rendu).
+  // Elle dit les changements d'étape et les messages d'erreur ; le bandeau visible, lui, ne porte
+  // aucun rôle d'annonce — un message n'est donc dit qu'une fois, et pas redit tant qu'il reste affiché.
+  var annonceZone = null, annonceEtape = null, annonceErreur = null, annoncePrete = false;
+  function zoneAnnonce() {
+    if (annonceZone) return annonceZone;
+    var z = document.createElement('div');
+    z.className = 'spr-annonce';
+    z.setAttribute('aria-live', 'polite');
+    z.setAttribute('aria-atomic', 'true');
+    z.setAttribute('data-spr-annonce', '');
+    if (root.parentNode) root.parentNode.insertBefore(z, root.nextSibling);
+    annonceZone = z;
+    return z;
+  }
+  function texteEtape() {
+    if (state.step === 6) {
+      var titre = root.querySelector('h1, h2, h3, h4');
+      return (titre && titre.textContent.split(INSECABLE).join(' ').trim()) || SPR_A11Y.confirmation;
+    }
+    return SPR_A11Y.etape.replace('{n}', state.step === 7 ? 4 : state.step).replace('{nom}', SPR_A11Y.etapes[state.step] || '');
+  }
+  function annoncer() {
+    var zone = zoneAnnonce(), dits = [];
+    if (annoncePrete && state.step !== annonceEtape) dits.push(texteEtape());
+    if (state.error && state.error !== annonceErreur) dits.push(String(state.error));
+    annonceEtape = state.step; annonceErreur = state.error || null; annoncePrete = true;
+    if (dits.length) zone.textContent = dits.join(' ');
+  }
+  // Contour de focus : seulement après une tabulation, retiré au premier clic — l'apparence à la
+  // souris ne change pas (assets/tunnel.css, règles .spr-clavier).
+  document.addEventListener('keydown', function (e) { if (e.key === 'Tab') root.classList.add('spr-clavier'); }, true);
+  document.addEventListener('mousedown', function () { root.classList.remove('spr-clavier'); }, true);
+
   function render() {
     // L'étape « paiement Stripe » (7) réutilise le point d'étape « Paiement » (4) dans le fil.
     var dotStep = state.step === 7 ? 4 : state.step;
@@ -916,6 +953,7 @@
 
     root.innerHTML = (state.step < 6 || state.step === 7 ? stepsHtml : '') + errorHtml + avisConnexionHtml + avisHtml + body + undoHtml + modalHtml;
     bindEvents();
+    annoncer();
   }
 
   function renderDot(n, label, dotStep) {

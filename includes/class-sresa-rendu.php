@@ -51,6 +51,21 @@ class Sresa_Rendu {
      * remplace jamais un identifiant d'origine (tunnel.js et mon-espace.js montent par
      * getElementById) : sur ces deux blocs il est porté par data-sresa-id.
      */
+    /** (2.7.2) Compte des points de montage du tunnel déjà rendus sur la page. */
+    private static $instances_tunnel = 0;
+
+    /**
+     * (2.7.2) Deux [space_reservation] sur une même page ne portent jamais le même id : le premier
+     * garde l'id historique, les suivants reçoivent un suffixe d'instance (-2, -3…). Le tunnel seul.
+     */
+    private static function id_instance($type, $id) {
+        if ($type !== 'tunnel') {
+            return $id;
+        }
+        self::$instances_tunnel++;
+        return self::$instances_tunnel === 1 ? $id : $id . '-' . self::$instances_tunnel;
+    }
+
     public static function bloc_montage($type, array $atts = [], array $donnees = []) {
         $montages = self::montages();
         if (!isset($montages[$type])) {
@@ -68,7 +83,7 @@ class Sresa_Rendu {
         $id_demande = isset($atts['id']) ? (string) $atts['id'] : '';
         $html = '<div';
         if ($m['id'] !== '') {
-            $html .= ' id="' . esc_attr($m['id']) . '"';
+            $html .= ' id="' . esc_attr(self::id_instance($type, $m['id'])) . '"';
         } elseif ($id_demande !== '') {
             $html .= ' id="' . esc_attr($id_demande) . '"';
         }

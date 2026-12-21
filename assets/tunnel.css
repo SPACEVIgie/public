@@ -353,3 +353,13 @@
   text-decoration: underline; cursor: pointer; white-space: nowrap;
 }
 .sresa-montage--tunnel .spr-identified-chip .spr-deconnexion:hover { text-decoration: none; }
+
+/* (2.7.2) Accessibilité. Zone d'annonce : lue par les lecteurs d'écran, invisible à l'écran. */
+.spr-annonce { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* Contour de focus AU CLAVIER (classe posée par tunnel.js après une tabulation, retirée au clic) :
+   bordeaux sur fond clair, contraste 8,9:1. Sélecteur aussi précis que les plus précis des « outline: none » et placé après eux : il l'emporte. */
+.spr-app.sresa-montage--tunnel.spr-clavier a:focus-visible, .spr-app.sresa-montage--tunnel.spr-clavier button:focus-visible, .spr-app.sresa-montage--tunnel.spr-clavier input:focus-visible,
+.spr-app.sresa-montage--tunnel.spr-clavier select:focus-visible, .spr-app.sresa-montage--tunnel.spr-clavier textarea:focus-visible, .spr-app.sresa-montage--tunnel.spr-clavier [tabindex]:focus-visible {
+  outline: 2px solid var(--spr-bordeaux, #920157);
+  outline-offset: 2px;
+}
