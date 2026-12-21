@@ -4,7 +4,7 @@ Tags: réservation, salles, coworking
 Requires at least: 5.5
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.7.1
+Stable tag: 2.7.2
 License: GPLv2 or later
 
 Tunnel de réservation en ligne pour S-PACE Business Center.
@@ -66,6 +66,18 @@ dans `[space_mon_espace]` pour l'effacer avant).
   tunnel, ce contrôle n'a lieu qu'à la confirmation, pas à la recherche.
 
 == Changelog ==
+
+= 2.7.2 =
+* Accessibilité du tunnel `[space_reservation]`, sans changement visible à la souris :
+  les intitulés Date, Type d'espace, Durée, Effectif et Email sont reliés à leur champ ; les champs
+  e-mail sans intitulé visible reçoivent un nom (« Adresse e-mail ») et `autocomplete="email"`.
+* Une zone d'annonce (`aria-live="polite"`) par tunnel dit aux lecteurs d'écran les changements
+  d'étape et les messages d'erreur, une seule fois.
+* Contour de focus visible au clavier (après une tabulation) sur les champs, boutons et liens du tunnel.
+* Deux `[space_reservation]` sur une même page ne portent plus le même id (le second est suffixé).
+* Les textes neufs sont réunis dans un seul objet (`SPR_A11Y`, assets/tunnel.js).
+* La barre `[sresa affichage="barre"]` n'est pas modifiée : ses intitulés, ses id par instance, sa
+  zone d'annonce et son contour de focus étaient déjà en place.
 
 = 2.7.1 =
 * Mention du Pass Bureau, sous réglage : une case « Afficher la mention du Pass Bureau » dans
