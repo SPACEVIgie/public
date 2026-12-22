@@ -1,0 +1,3 @@
+# Hors de l archive (git archive, donc du zip) : les bancs et ce fichier.
+/tests export-ignore
+/.gitattributes export-ignore
