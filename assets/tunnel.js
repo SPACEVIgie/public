@@ -59,10 +59,22 @@
   // n'a pas de mécanisme de traduction : cet objet est le seul endroit à traduire plus tard.
   var SPR_A11Y = {
     email: 'Adresse e-mail',
+    // (lot B1) Noms accessibles des champs sans intitulé relié possible par for/id seul.
+    codePromo: 'Code promo',
+    periode: 'Période',
+    periodeDate: 'Période ({date})',
     etape: 'Étape {n} sur 5 : {nom}',
     etapes: { 1: 'Recherche', 2: 'Salle', 3: 'Options', 4: 'Paiement', 5: 'Confirmation', 7: 'Paiement' },
     confirmation: 'Confirmation'
   };
+
+  // (lot B1) Nom accessible de la période d'une date supplémentaire : il porte la date de la ligne
+  // (plusieurs lignes à l'écran, même intitulé visible). Date absente ou illisible : l'intitulé seul.
+  function sprNomPeriode(iso) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))
+      ? SPR_A11Y.periodeDate.replace('{date}', formatDateFr(iso))
+      : SPR_A11Y.periode;
+  }
 
   // (lot A) Écran final d'un paiement en ligne — les textes vivent ICI. « confirmé » n'est écrit que
   // sur une réponse 200 portant confirme === true (lirePaiement) ; tout le reste dit autre chose.
@@ -587,7 +599,7 @@
         '<button class="spr-btn spr-code-btn" id="spr-code-retirer">Retirer</button></div>',
         msg ? h(['<div class="spr-code-msg ', msg.classe, '">', esc(msg.texte), '</div>']) : ''])
       : h(['<div class="spr-code-row">',
-        '<input type="text" id="spr-code-input" placeholder="Votre code" autocomplete="off" value="', esc(state.codePromoSaisie), '">',
+        '<input type="text" id="spr-code-input" aria-label="', esc(SPR_A11Y.codePromo), '" placeholder="Votre code" autocomplete="off" value="', esc(state.codePromoSaisie), '">',
         '<button class="spr-btn spr-code-btn" id="spr-code-appliquer"', state.codePromoLoading ? ' disabled' : '', '>',
         state.codePromoLoading ? 'Vérification…' : 'Appliquer', '</button></div>', refusSaisie]);
     return h(['<div class="spr-code-box">',
@@ -1052,7 +1064,7 @@
   // ---- Étape 1 : recherche ----
   function renderStepRecherche() {
     var s = state.search;
-    var demiField = s.unite === 'demi_journee' ? h(['<div class="spr-field"><label>Période</label><select id="spr-demi">',
+    var demiField = s.unite === 'demi_journee' ? h(['<div class="spr-field"><label for="spr-demi">Période</label><select id="spr-demi">',
       '<option value="matin"', s.demiPeriode === 'matin' ? ' selected' : '', '>Matin</option>',
       '<option value="apresmidi"', s.demiPeriode === 'apresmidi' ? ' selected' : '', '>Après-midi</option>',
       '</select></div>']) : '';
@@ -1063,8 +1075,8 @@
     var pasMin = pasMinutes();
     var stepAttr = ' step="' + (pasMin * 60) + '"';
     var heureFields = s.unite === 'heure' ? h(['<div class="spr-grid-2">',
-      '<div class="spr-field"><label>Heure de début</label><input type="time"', stepAttr, ' id="spr-heure-debut" value="', esc(s.heureDebut), '"></div>',
-      '<div class="spr-field"><label>Heure de fin</label><input type="time"', stepAttr, ' id="spr-heure-fin" value="', esc(s.heureFin), '"></div>',
+      '<div class="spr-field"><label for="spr-heure-debut">Heure de début</label><input type="time"', stepAttr, ' id="spr-heure-debut" value="', esc(s.heureDebut), '"></div>',
+      '<div class="spr-field"><label for="spr-heure-fin">Heure de fin</label><input type="time"', stepAttr, ' id="spr-heure-fin" value="', esc(s.heureFin), '"></div>',
       '</div>',
       '<div class="spr-hint">Créneaux par tranches de ', pasMin, ' minutes.</div>']) : '';
 
@@ -1122,7 +1134,7 @@
         '<option value="journee"', d.unite === 'journee' ? ' selected' : '', '>Journée</option>',
         '<option value="demi_journee"', demiSel ? ' selected' : '', '>Demi-journée</option>',
         '</select></div>',
-        demiSel ? h(['<div class="spr-field"><label>Période</label><select class="spr-multi-date-periode" data-key="', d.key, '">',
+        demiSel ? h(['<div class="spr-field"><label for="spr-md-periode-', d.key, '">Période</label><select class="spr-multi-date-periode" id="spr-md-periode-', d.key, '" aria-label="', esc(sprNomPeriode(d.date)), '" data-key="', d.key, '">',
           '<option value="matin"', d.demiPeriode === 'matin' ? ' selected' : '', '>Matin</option>',
           '<option value="apresmidi"', d.demiPeriode === 'apresmidi' ? ' selected' : '', '>Après-midi</option>',
           '</select></div>']) : '',
@@ -1373,7 +1385,7 @@
       '<div class="spr-qty"><button id="spr-restau-minus">−</button><span>', state.selectedRestauration, '</span><button id="spr-restau-plus">+</button></div>',
       '</div>']) : '';
 
-    var amenagementHtml = cat.amenagements.length ? h(['<div class="spr-field"><label>Aménagement</label><select id="spr-amenagement">',
+    var amenagementHtml = cat.amenagements.length ? h(['<div class="spr-field"><label for="spr-amenagement">Aménagement</label><select id="spr-amenagement">',
       '<option value="">Aucun</option>',
       cat.amenagements.map(function (a) {
         // Un <select> natif ignore tout balisage dans ses <option> — texte brut, TTC d'abord
@@ -1421,15 +1433,15 @@
 
     return h(['<div class="spr-modal-overlay" id="spr-pause-modal-overlay"><div class="spr-modal">',
       '<div class="spr-modal-title">', m.editKey ? 'Modifier la pause' : 'Ajouter une pause', '</div>',
-      '<div class="spr-field"><label>Formule</label><select id="spr-pause-formule">',
+      '<div class="spr-field"><label for="spr-pause-formule">Formule</label><select id="spr-pause-formule">',
       cat.pauses.map(function (p) {
         return '<option value="' + p.id + '"' + (String(p.id) === String(m.formule_id) ? ' selected' : '') + '>' + esc(p.nom) + '</option>';
       }).join(''),
       '</select></div>',
       descriptifInfo, prixInfo,
       '<div class="spr-grid-2">',
-      '<div class="spr-field"><label>', esc(uniteLabel), '</label><input type="number" min="1" step="1" id="spr-pause-effectif" value="', esc(m.nombre_personnes), '"></div>',
-      '<div class="spr-field"><label>Heure</label><input type="time" id="spr-pause-heure" value="', esc(m.heure_pause), '"></div>',
+      '<div class="spr-field"><label for="spr-pause-effectif">', esc(uniteLabel), '</label><input type="number" min="1" step="1" id="spr-pause-effectif" value="', esc(m.nombre_personnes), '"></div>',
+      '<div class="spr-field"><label for="spr-pause-heure">Heure</label><input type="time" id="spr-pause-heure" value="', esc(m.heure_pause), '"></div>',
       '</div>',
       '<div class="spr-actions spr-end">',
       '<button type="button" class="spr-btn" id="spr-pause-modal-annuler">Annuler</button>',
