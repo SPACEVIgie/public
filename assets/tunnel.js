@@ -72,7 +72,9 @@
     enCours: ['Votre paiement est en cours de vérification.',
       'Vous recevrez un courriel de confirmation dès qu\'il sera validé.'],
     inconnu: ['Votre paiement n\'a pas pu être confirmé pour le moment.',
-      'Si vous avez été débité, vous recevrez un courriel de confirmation ; sinon vous pouvez réessayer ou nous contacter.']
+      'Si vous avez été débité, vous recevrez un courriel de confirmation ; sinon vous pouvez réessayer ou nous contacter.'],
+    // (lot A2) Retour d'une redirection de paiement sans réservation gardée dans ce navigateur.
+    neutre: 'Retrouvez la suite de votre réservation dans le courriel qui vous a été envoyé.'
   };
 
   // (2.3.0) L'identité gardée d'une page à l'autre — window.SpaceIdentite (assets/identite.js, chargé
@@ -215,7 +217,7 @@
     // Paiement en ligne (Stripe) — remplis quand mode_paiement === 'en_ligne'.
     stripeClientSecret: null,
     reservationId: null,
-    verifPaiement: null,   // (lot A) null | 'attente' | 'confirme' | 'en_cours' | 'inconnu'
+    verifPaiement: null,   // (lot A) null | 'attente' | 'confirme' | 'en_cours' | 'inconnu' | 'neutre'
     numeroDevisPaye: null,
     stripeMounted: false,   // garde-fou : ne monter le Payment Element qu'une fois (render() réécrit le DOM)
     stripe: null,
@@ -2064,6 +2066,12 @@
         '<div class="spr-title">', esc(SPR_PAIEMENT.attente), '</div>',
         '</div>']);
     }
+    if (verif === 'neutre') {
+      return chip + h(['<div class="spr-card spr-confirm-box">',
+        '<div class="spr-title">', esc(SPR_PAIEMENT.neutre), '</div>',
+        encore,
+        '</div>']);
+    }
     if (verif === 'en_cours' || verif === 'inconnu') {
       var dit = verif === 'en_cours' ? SPR_PAIEMENT.enCours : SPR_PAIEMENT.inconnu;
       return chip + h(['<div class="spr-card spr-confirm-box">',
@@ -3237,6 +3245,9 @@
     if (btn) { btn.disabled = true; btn.textContent = 'Paiement en cours…'; }
     stripeStatus('');
 
+    // (lot A2) Si la banque redirige, la page est rechargée au retour : seul l'identifiant de la
+    // réservation est gardé (jamais le client_secret), pour demander le verdict au serveur.
+    garderReservation(state.reservationId);
     state.stripe.confirmPayment({
       elements: state.stripeElements,
       // (2.3.0) L'adresse de retour ne porte PAS le jeton (elle part chez Stripe, un tiers) : au
@@ -3245,6 +3256,7 @@
       confirmParams: { return_url: PAGE_URL },
       redirect: 'if_required',
     }).then(function (result) {
+      oublierReservation();   // (lot A2) pas de redirection : la suite se joue ici même
       if (result.error) {
         if (btn) { btn.disabled = false; btn.textContent = 'Payer'; }
         stripeStatus(result.error.message || 'Le paiement n\'a pas abouti.');
@@ -3434,8 +3446,56 @@
     });
   }
 
+  // (lot A2) Retour d'une redirection de paiement. L'identifiant de la réservation attend dans
+  // sessionStorage (même onglet, le temps de l'aller-retour) ; rien d'autre n'y est écrit.
+  var CLE_RESERVATION_PAYEE = 'spr_paiement_reservation';
+  function garderReservation(id) {
+    try { window.sessionStorage.setItem(CLE_RESERVATION_PAYEE, String(id)); } catch (e) { /* stockage refusé */ }
+  }
+  function oublierReservation() {
+    try { window.sessionStorage.removeItem(CLE_RESERVATION_PAYEE); } catch (e) { /* stockage refusé */ }
+  }
+  // Lu une seule fois ; un identifiant qui n'est pas un entier est tenu pour absent.
+  function reprendreReservation() {
+    var id = null;
+    try { id = window.sessionStorage.getItem(CLE_RESERVATION_PAYEE); } catch (e) { id = null; }
+    oublierReservation();
+    return (id && /^[0-9]+$/.test(id)) ? id : null;
+  }
+  // Dit si l'adresse porte redirect_status ou payment_intent_client_secret, et les RETIRE de
+  // l'adresse affichée (avec payment_intent, posé par le même retour) sans recharger la page, sur le
+  // modèle d'assets/identite.js. Leurs valeurs ne sont ni gardées, ni journalisées, ni envoyées.
+  function retourPaiement() {
+    var recherche = String(window.location.search || '').replace(/^\?/, '');
+    var morceaux = recherche === '' ? [] : recherche.split('&');
+    var vu = false;
+    var gardes = morceaux.filter(function (morceau) {
+      var nom;
+      try { nom = decodeURIComponent(morceau.split('=')[0].replace(/\+/g, ' ')); } catch (e) { nom = null; }
+      if (nom === 'redirect_status' || nom === 'payment_intent_client_secret') { vu = true; return false; }
+      return nom !== 'payment_intent';
+    });
+    if (gardes.length !== morceaux.length) {
+      try {
+        window.history.replaceState(window.history.state, '',
+          window.location.pathname + (gardes.length ? '?' + gardes.join('&') : '') + (window.location.hash || ''));
+      } catch (e) { /* adresse inchangée : sans effet sur la suite */ }
+    }
+    return vu;
+  }
+
   // ===================== INIT =====================
   function init() {
+    // (lot A2) Au retour d'une redirection de paiement, le tunnel ne repart PAS à l'étape 1 : il
+    // demande le verdict au serveur si la réservation est gardée, sinon il renvoie au courriel.
+    if (retourPaiement()) {
+      var reservationGardee = reprendreReservation();
+      if (reservationGardee) { verifierPaiement(reservationGardee); return; }
+      state.verifPaiement = 'neutre';
+      state.step = 6;
+      render();
+      return;
+    }
     var params = new URLSearchParams(window.location.search);
     // (2.3.0) Deux lectures, à ne pas confondre : `jetonAdresse` = le client ARRIVE par un lien
     // (courriel, ancien lien) ; `jetonConnu` = le jeton à utiliser, celui de l'adresse ou, à défaut,
