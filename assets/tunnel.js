@@ -64,6 +64,17 @@
     confirmation: 'Confirmation'
   };
 
+  // (lot A) Écran final d'un paiement en ligne — les textes vivent ICI. « confirmé » n'est écrit que
+  // sur une réponse 200 portant confirme === true (lirePaiement) ; tout le reste dit autre chose.
+  var SPR_PAIEMENT = {
+    attente: 'Vérification du paiement…',
+    confirme: 'Paiement confirmé',
+    enCours: ['Votre paiement est en cours de vérification.',
+      'Vous recevrez un courriel de confirmation dès qu\'il sera validé.'],
+    inconnu: ['Votre paiement n\'a pas pu être confirmé pour le moment.',
+      'Si vous avez été débité, vous recevrez un courriel de confirmation ; sinon vous pouvez réessayer ou nous contacter.']
+  };
+
   // (2.3.0) L'identité gardée d'une page à l'autre — window.SpaceIdentite (assets/identite.js, chargé
   // AVANT ce fichier, le même que pour [space_mon_espace]). Sans lui (script absent d'une page servie
   // par un cache ancien), ces fonctions retombent sur le comportement d'avant : le jeton ne vit que
@@ -204,6 +215,8 @@
     // Paiement en ligne (Stripe) — remplis quand mode_paiement === 'en_ligne'.
     stripeClientSecret: null,
     reservationId: null,
+    verifPaiement: null,   // (lot A) null | 'attente' | 'confirme' | 'en_cours' | 'inconnu'
+    numeroDevisPaye: null,
     stripeMounted: false,   // garde-fou : ne monter le Payment Element qu'une fois (render() réécrit le DOM)
     stripe: null,
     stripeElements: null,
@@ -897,16 +910,19 @@
   }
   function texteEtape() {
     if (state.step === 6) {
-      var titre = root.querySelector('h1, h2, h3, h4');
+      // (lot A) Le titre dit est celui que l'écran affiche : l'écran final n'a jamais eu de h1–h4.
+      var titre = root.querySelector('.spr-title');
       return (titre && titre.textContent.split(INSECABLE).join(' ').trim()) || SPR_A11Y.confirmation;
     }
     return SPR_A11Y.etape.replace('{n}', state.step === 7 ? 4 : state.step).replace('{nom}', SPR_A11Y.etapes[state.step] || '');
   }
   function annoncer() {
     var zone = zoneAnnonce(), dits = [];
-    if (annoncePrete && state.step !== annonceEtape) dits.push(texteEtape());
+    // (lot A) À l'écran final, le titre change sans que l'étape change (vérification, puis verdict).
+    var cle = state.step === 6 ? '6|' + texteEtape() : state.step;
+    if (annoncePrete && cle !== annonceEtape) dits.push(texteEtape());
     if (state.error && state.error !== annonceErreur) dits.push(String(state.error));
-    annonceEtape = state.step; annonceErreur = state.error || null; annoncePrete = true;
+    annonceEtape = cle; annonceErreur = state.error || null; annoncePrete = true;
     if (dits.length) zone.textContent = dits.join(' ');
   }
   // Contour de focus : seulement après une tabulation, retiré au premier clic — l'apparence à la
@@ -2040,11 +2056,29 @@
         encore,
         '</div>']);
     }
-    var paye = r && r.reservation && (r.reservation.statut_paiement === 'paye' || state.modePaiement === 'en_ligne');
+    // (lot A) Paiement en ligne : l'écran dit ce que le serveur a répondu, jamais ce qu'on suppose.
+    var verif = state.verifPaiement;
+    if (verif === 'attente') {
+      return chip + h(['<div class="spr-card spr-confirm-box">',
+        '<div class="spr-confirm-icon">⏳</div>',
+        '<div class="spr-title">', esc(SPR_PAIEMENT.attente), '</div>',
+        '</div>']);
+    }
+    if (verif === 'en_cours' || verif === 'inconnu') {
+      var dit = verif === 'en_cours' ? SPR_PAIEMENT.enCours : SPR_PAIEMENT.inconnu;
+      return chip + h(['<div class="spr-card spr-confirm-box">',
+        '<div class="spr-confirm-icon">⏳</div>',
+        '<div class="spr-title">', esc(dit[0]), '</div>',
+        '<div class="spr-subtitle">', esc(dit[1]), '</div>',
+        encore,
+        '</div>']);
+    }
+    var paye = verif === 'confirme' || !!(r && r.reservation && r.reservation.statut_paiement === 'paye');
+    var numero = state.numeroDevisPaye || (r && r.reservation ? r.reservation.numero_devis : '');
     return chip + h(['<div class="spr-card spr-confirm-box">',
       '<div class="spr-confirm-icon">✓</div>',
-      '<div class="spr-title">', paye ? 'Paiement confirmé' : 'Demande envoyée', '</div>',
-      '<div class="spr-subtitle">Référence : ', esc(r && r.reservation ? r.reservation.numero_devis : ''), '. ',
+      '<div class="spr-title">', paye ? esc(SPR_PAIEMENT.confirme) : 'Demande envoyée', '</div>',
+      '<div class="spr-subtitle">Référence : ', esc(numero), '. ',
       paye ? 'Votre réservation est confirmée.' : 'Vous recevrez une confirmation par email très prochainement.',
       ' Un email vous a été adressé.</div>',
       encore,
@@ -3218,18 +3252,9 @@
       }
       var pi = result.paymentIntent;
       if (pi && (pi.status === 'succeeded' || pi.status === 'processing')) {
-        // Confirmation immédiate côté serveur (le webhook Stripe fait le même travail en backstop,
-        // de façon idempotente). On revérifie toujours le statut réel du PaymentIntent côté serveur.
-        api('/tunnel/confirmer-paiement/' + encodeURIComponent(state.reservationId), { method: 'POST' })
-          .then(function () {
-            state.step = 6;
-            render();
-          }).catch(function () {
-            // Paiement encaissé mais confirmation serveur en retard : le webhook finalisera. On
-            // affiche quand même une confirmation (le paiement a réussi côté Stripe).
-            state.step = 6;
-            render();
-          });
+        // (lot A) Stripe dit « réussi » ou « en traitement » : c'est le SERVEUR qui dit « confirmé ».
+        // L'écran attend sa réponse (le webhook Stripe finalise de son côté, sans le navigateur).
+        verifierPaiement(state.reservationId);
         return;
       }
       if (btn) { btn.disabled = false; btn.textContent = 'Payer'; }
@@ -3369,6 +3394,43 @@
       var rendre = function (valeur) { if (fini) return; fini = true; resolve(valeur); };
       setTimeout(function () { rendre(null); }, DELAI_CATALOGUE_MS);
       api('/tunnel/catalogue').then(function (data) { rendre(data || null); }).catch(function () { rendre(null); });
+    });
+  }
+
+  // (lot A) Demande au serveur où en est le paiement. La route se rejoue sans danger. Rend TOUJOURS
+  // un état, jamais une erreur : 'confirme' seulement sur HTTP 200 avec confirme === true ;
+  // 'en_cours' sur 200, confirme === false et statut_stripe === 'processing' ; 'inconnu' pour tout le
+  // reste (autre statut, autre code HTTP, réseau, corps illisible).
+  function lirePaiement(id) {
+    var inconnu = { etat: 'inconnu', numero: null };
+    var headers = { 'Content-Type': 'application/json' };
+    if (API_KEY) headers['X-Space-Api-Key'] = API_KEY;
+    try {
+      return fetch(API_URL + '/tunnel/confirmer-paiement/' + encodeURIComponent(id), { method: 'POST', headers: headers, cache: 'no-store' })
+        .then(function (res) {
+          if (res.status !== 200) return inconnu;
+          return res.json().then(function (data) {
+            if (data && data.confirme === true) return { etat: 'confirme', numero: data.numero_devis || null };
+            if (data && data.confirme === false && data.statut_stripe === 'processing') return { etat: 'en_cours', numero: null };
+            return inconnu;
+          });
+        })
+        .catch(function () { return inconnu; });
+    } catch (e) {
+      return Promise.resolve(inconnu);
+    }
+  }
+
+  // (lot A) Écran final d'un paiement en ligne : « Vérification du paiement… », puis le verdict lu.
+  function verifierPaiement(id) {
+    state.verifPaiement = 'attente';
+    state.numeroDevisPaye = null;
+    state.step = 6;
+    render();
+    return lirePaiement(id).then(function (verdict) {
+      state.verifPaiement = verdict.etat;
+      state.numeroDevisPaye = verdict.numero;
+      render();
     });
   }
 
