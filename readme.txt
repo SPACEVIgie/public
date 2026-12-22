@@ -4,7 +4,7 @@ Tags: réservation, salles, coworking
 Requires at least: 5.5
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.7.2
+Stable tag: 2.7.3
 License: GPLv2 or later
 
 Tunnel de réservation en ligne pour S-PACE Business Center.
@@ -66,6 +66,14 @@ dans `[space_mon_espace]` pour l'effacer avant).
   tunnel, ce contrôle n'a lieu qu'à la confirmation, pas à la recherche.
 
 == Changelog ==
+
+= 2.7.3 =
+* Écran final du paiement : il lit maintenant la réponse du serveur au lieu de supposer le succès.
+  Trois cas sont distingués : payé, en cours de vérification, non confirmé.
+* Retour d'un paiement avec redirection : les paramètres sont retirés de l'adresse de la page et la
+  réservation est vérifiée à l'arrivée.
+* 20 intitulés de champ sont reliés à leur champ pour les lecteurs d'écran.
+* L'annonce vocale de l'étape finale est conforme à l'écran affiché.
 
 = 2.7.2 =
 * Accessibilité du tunnel `[space_reservation]`, sans changement visible à la souris :
