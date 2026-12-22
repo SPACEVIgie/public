@@ -1675,7 +1675,7 @@
       indispoNote,
       contactHtml,
       siretConnuBloquant ? '' : renderHorairesAnticipes(),
-      siretConnuBloquant ? '' : h(['<div class="spr-field"><label>Commentaire (optionnel)</label><textarea id="spr-commentaire" rows="3">', esc(state.commentaire), '</textarea></div>']),
+      siretConnuBloquant ? '' : h(['<div class="spr-field"><label for="spr-commentaire">Commentaire (optionnel)</label><textarea id="spr-commentaire" rows="3">', esc(state.commentaire), '</textarea></div>']),
       '<div class="spr-actions">',
       '<button class="spr-btn" id="spr-btn-retour3">← Retour</button>',
       siretConnuBloquant ? '' : '<button class="spr-btn spr-primary" id="spr-btn-continuer4">Continuer →</button>',
@@ -1714,12 +1714,12 @@
       '<input type="checkbox" id="spr-ha-avant"', ha.avant ? ' checked' : '', '>',
       "<span>J'ai besoin d'arriver avant l'ouverture</span>",
       '</label>',
-      ha.avant ? h(['<div class="spr-field"><label>Heure d\'arrivée souhaitée (facultatif)</label><input type="time" id="spr-ha-avant-heure" value="', esc(ha.avantHeure), '"></div>']) : '',
+      ha.avant ? h(['<div class="spr-field"><label for="spr-ha-avant-heure">Heure d\'arrivée souhaitée (facultatif)</label><input type="time" id="spr-ha-avant-heure" value="', esc(ha.avantHeure), '"></div>']) : '',
       '<label class="spr-checkbox-line">',
       '<input type="checkbox" id="spr-ha-apres"', ha.apres ? ' checked' : '', '>',
       '<span>Je dois partir après la fermeture</span>',
       '</label>',
-      ha.apres ? h(['<div class="spr-field"><label>Heure de départ souhaitée (facultatif)</label><input type="time" id="spr-ha-apres-heure" value="', esc(ha.apresHeure), '"></div>']) : '',
+      ha.apres ? h(['<div class="spr-field"><label for="spr-ha-apres-heure">Heure de départ souhaitée (facultatif)</label><input type="time" id="spr-ha-apres-heure" value="', esc(ha.apresHeure), '"></div>']) : '',
       (ha.avant || ha.apres) ? h(['<div class="spr-hint">Ceci est une demande, pas une confirmation — nous reviendrons vers vous.</div>']) : '',
       '</div>']);
   }
@@ -1812,8 +1812,8 @@
   // mécanisme). Extrait de renderStepPaiement pour rester lisible.
   function renderContactNouveauClient() {
     var typeHtml = h(['<div class="spr-field">',
-      '<label>Vous réservez en tant que</label>',
-      '<div class="spr-payment-choice">',
+      '<label id="spr-c-type-label">Vous réservez en tant que</label>',
+      '<div class="spr-payment-choice" role="radiogroup" aria-labelledby="spr-c-type-label">',
       '<label class="spr-payment-option', state.contact.type === 'professionnel' ? ' spr-selected' : '', '">',
       '<input type="radio" name="spr-c-type" value="professionnel"', state.contact.type === 'professionnel' ? ' checked' : '', '>',
       '<div class="spr-po-title">Professionnel</div></label>',
@@ -1830,8 +1830,8 @@
     if (state.contact.type === 'particulier') {
       return h(['<div class="spr-contact-nouveau">', typeHtml,
         '<div class="spr-grid-2">',
-        '<div class="spr-field"><label>Nom complet</label><input type="text" id="spr-c-raison" value="', esc(state.contact.raison_sociale), '"></div>',
-        '<div class="spr-field"><label>Téléphone</label><input type="tel" id="spr-c-telephone" value="', esc(state.contact.telephone), '"></div>',
+        '<div class="spr-field"><label for="spr-c-raison">Nom complet</label><input type="text" id="spr-c-raison" value="', esc(state.contact.raison_sociale), '"></div>',
+        '<div class="spr-field"><label for="spr-c-telephone">Téléphone</label><input type="tel" id="spr-c-telephone" value="', esc(state.contact.telephone), '"></div>',
         '</div>',
         '<div class="spr-field"><label for="spr-c-email">Email</label><input type="email" id="spr-c-email" autocomplete="email" value="', esc(state.contact.email), '"></div>',
         '</div>']);
@@ -1882,20 +1882,20 @@
 
     return h(['<div class="spr-contact-nouveau">', typeHtml,
       '<div class="spr-grid-2">',
-      '<div class="spr-field"><label>SIRET</label>',
+      '<div class="spr-field"><label for="spr-c-siret">SIRET</label>',
       '<div class="spr-identify-row"><input type="text" inputmode="numeric" maxlength="14" id="spr-c-siret" placeholder="14 chiffres" value="', esc(state.contact.siret), '">',
       '<button class="spr-btn" id="spr-btn-siret-lookup"', state.siretLookupLoading ? ' disabled' : '', '>Remplir depuis le SIRET</button></div>',
       siretHint,
       '</div>',
-      '<div class="spr-field"><label>Nom du contact</label><input type="text" id="spr-c-nom" value="', esc(state.contact.nom), '"></div>',
+      '<div class="spr-field"><label for="spr-c-nom">Nom du contact</label><input type="text" id="spr-c-nom" value="', esc(state.contact.nom), '"></div>',
       '</div>',
       '<div class="spr-grid-2">',
-      '<div class="spr-field"><label>Raison sociale</label><input type="text" id="spr-c-raison" value="', esc(state.contact.raison_sociale), '"></div>',
-      '<div class="spr-field"><label>Adresse de facturation</label><input type="text" id="spr-c-adresse" value="', esc(state.contact.adresse_facturation), '"></div>',
+      '<div class="spr-field"><label for="spr-c-raison">Raison sociale</label><input type="text" id="spr-c-raison" value="', esc(state.contact.raison_sociale), '"></div>',
+      '<div class="spr-field"><label for="spr-c-adresse">Adresse de facturation</label><input type="text" id="spr-c-adresse" value="', esc(state.contact.adresse_facturation), '"></div>',
       '</div>',
       '<div class="spr-grid-2">',
       '<div class="spr-field"><label for="spr-c-email">Email</label><input type="email" id="spr-c-email" autocomplete="email" value="', esc(state.contact.email), '"></div>',
-      '<div class="spr-field"><label>Téléphone</label><input type="tel" id="spr-c-telephone" value="', esc(state.contact.telephone), '"></div>',
+      '<div class="spr-field"><label for="spr-c-telephone">Téléphone</label><input type="tel" id="spr-c-telephone" value="', esc(state.contact.telephone), '"></div>',
       '</div>',
       '</div>']);
   }
