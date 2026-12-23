@@ -3434,7 +3434,11 @@
         .then(function (res) {
           if (res.status !== 200) return inconnu;
           return res.json().then(function (data) {
-            if (data && data.confirme === true) return { etat: 'confirme', numero: data.numero_devis || null };
+            if (data && data.confirme === true) {
+              // (lot E) montant_ttc n'est lu que s'il est là ET s'il est un nombre ; rien n'est supposé.
+              var montantLu = (typeof data.montant_ttc === 'number' && isFinite(data.montant_ttc)) ? data.montant_ttc : null;
+              return { etat: 'confirme', numero: data.numero_devis || null, montant: montantLu };
+            }
             if (data && data.confirme === false && data.statut_stripe === 'processing') return { etat: 'en_cours', numero: null };
             return inconnu;
           });
@@ -3443,6 +3447,31 @@
     } catch (e) {
       return Promise.resolve(inconnu);
     }
+  }
+
+  // (lot E) Mesure de conversion. UN objet poussé dans window.dataLayer quand le SERVEUR vient de
+  // répondre confirme === true, et nulle part ailleurs : { event, transaction_id, currency } et
+  // `value` seulement si le serveur a rendu un nombre montant_ttc. Aucune donnée personnelle.
+  // Le plugin ne charge ni gtag ni GTM et ne pose aucun cookie : sans conteneur sur le site, le
+  // tableau reste lettre morte. Une fois par réservation : repère en localStorage (clé dérivée de
+  // la référence) ; stockage refusé = repli sur la mémoire du module (une fois par chargement).
+  var conversionsSignalees = {};
+  function signalerConversion(reference, montant) {
+    try {
+      if (!reference) return;
+      var ref = String(reference);
+      var cle = 'spr_conversion_' + ref;
+      if (conversionsSignalees[cle]) return;
+      conversionsSignalees[cle] = true;
+      var deja = false;
+      try { deja = window.localStorage.getItem(cle) === '1'; } catch (e) { deja = false; }
+      if (deja) return;
+      try { window.localStorage.setItem(cle, '1'); } catch (e) { /* stockage refusé : la mémoire du module suffit */ }
+      var evenement = { event: 'sresa_paiement_confirme', transaction_id: ref, currency: 'EUR' };
+      if (typeof montant === 'number' && isFinite(montant)) evenement.value = montant;
+      window.dataLayer = window.dataLayer || [];
+      window.dataLayer.push(evenement);
+    } catch (e) { /* la mesure ne doit jamais gêner l'écran de confirmation */ }
   }
 
   // (lot A) Écran final d'un paiement en ligne : « Vérification du paiement… », puis le verdict lu.
@@ -3454,6 +3483,10 @@
     return lirePaiement(id).then(function (verdict) {
       state.verifPaiement = verdict.etat;
       state.numeroDevisPaye = verdict.numero;
+      if (verdict.etat === 'confirme') {
+        var connue = state.resultat && state.resultat.reservation ? state.resultat.reservation.numero_devis : null;
+        signalerConversion(verdict.numero || connue, verdict.montant);
+      }
       render();
     });
   }
