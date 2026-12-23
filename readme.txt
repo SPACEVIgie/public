@@ -4,7 +4,7 @@ Tags: réservation, salles, coworking
 Requires at least: 5.5
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.7.4
+Stable tag: 2.7.5
 License: GPLv2 or later
 
 Tunnel de réservation en ligne pour S-PACE Business Center.
@@ -66,6 +66,16 @@ dans `[space_mon_espace]` pour l'effacer avant).
   tunnel, ce contrôle n'a lieu qu'à la confirmation, pas à la recherche.
 
 == Changelog ==
+
+= 2.7.5 =
+* Mesure de conversion : quand le serveur confirme un paiement en ligne (écran « Paiement confirmé »),
+  le tunnel pousse un événement `sresa_paiement_confirme` dans `window.dataLayer`, avec la référence
+  de la réservation (`transaction_id`) et la devise (`currency: 'EUR'`). Le montant (`value`) n'est
+  joint que si le serveur le rend dans sa réponse de confirmation.
+* Aucune donnée personnelle n'est transmise. L'extension ne charge ni Google Tag Manager ni gtag et
+  ne pose aucun cookie : sans conteneur installé sur le site, l'événement reste sans effet.
+* Un seul événement par réservation : un rechargement ou un retour arrière ne le renvoie pas. Rien ne
+  part sur une demande de devis, une réservation sans paiement en ligne, une attente ou une erreur.
 
 = 2.7.4 =
 * Écran des coordonnées : les ronds « Professionnel » / « Particulier » et les cases à cocher
