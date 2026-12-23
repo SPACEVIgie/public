@@ -363,3 +363,32 @@
   outline: 2px solid var(--spr-bordeaux, #920157);
   outline-offset: 2px;
 }
+
+/* (23/12/2026, 2.7.4) RONDS ET CASES. La règle « .spr-field input { width: 100% } » vaut pour TOUT
+   champ, ronds (radio) et cases à cocher compris : sur l'écran des coordonnées, les ronds
+   « Professionnel » / « Particulier » étaient étirés sur toute la largeur de leur colonne (défaut
+   ancien, déjà en 2.6.0). Ronds et cases reprennent leur taille naturelle : largeur automatique,
+   ni étirement ni rétrécissement. La marge intérieure et la hauteur minimale qu'une règle de champ
+   (du plugin, du thème ou de la page) leur donnerait sont remises à zéro, pour que cette taille
+   tienne quelle que soit la feuille qui passe après. Le poids est celui du montage ET de .spr-app
+   (même élément) : il dépasse une règle de page du type « .xxx .spr-field input ». Rien d'autre
+   de leur aspect ne change (marges extérieures, couleur, alignement). */
+.spr-app.sresa-montage--tunnel input[type="radio"],
+.spr-app.sresa-montage--tunnel input[type="checkbox"] { width: auto; flex: 0 0 auto; min-height: 0; padding: 0; }
+
+/* (23/12/2026, 2.7.4) ÉCRAN ÉTROIT, SIRET. Même défaut que le code promo avant le correctif du
+   11/12 : dans sa rangée (.spr-identify-row posée directement dans un .spr-field), le champ SIRET
+   n'avait aucune largeur de base (« flex: 1 », soit 0 %) et ne recevait que ce que le bouton
+   « Remplir depuis le SIRET » lui laissait : 47 px à 1024 px de large, 2 chiffres visibles sur 14,
+   l'invite « 14 chiffres » coupée. Le champ garde désormais une largeur de base,
+   --sresa-siret-champ-base, 190 px par défaut. Calcul, bordures comprises (box-sizing: border-box) :
+   14 chiffres x 10,4 px (chiffre le plus large des polices du montage, 0,65 em, pour un corps de
+   16 px : au-dessus des 14,5 px du plugin, c'est le corps qu'un thème impose couramment)
+   = 146 px ; + 2 x 16 px de marge intérieure (celle de la page, plus large que les 13 px du
+   plugin) = 178 px ; + 2 px de bordure = 180 px ; + 10 px pour le curseur = 190 px. Quand le champ
+   et le bouton ne tiennent plus côte à côte, le bouton passe sous le champ, qui prend alors toute
+   la ligne. La hauteur du champ n'entre pas dans le calcul. Dès que la place suffit, rien ne
+   change. Les rangées des blocs .spr-identify-box (e-mail) ne sont pas concernées : elles ont
+   leur propre règle, plus haut. */
+.sresa-montage--tunnel .spr-field > .spr-identify-row { flex-wrap: wrap; }
+.sresa-montage--tunnel .spr-field > .spr-identify-row input { flex: 1 1 var(--sresa-siret-champ-base, 190px); min-width: 0; }
