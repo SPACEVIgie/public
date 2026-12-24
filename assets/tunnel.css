@@ -392,3 +392,14 @@
    leur propre règle, plus haut. */
 .sresa-montage--tunnel .spr-field > .spr-identify-row { flex-wrap: wrap; }
 .sresa-montage--tunnel .spr-field > .spr-identify-row input { flex: 1 1 var(--sresa-siret-champ-base, 190px); min-width: 0; }
+
+/* (24/12/2026, 2.7.6) « PROFESSIONNEL / PARTICULIER » : LE ROND À CÔTÉ DU TEXTE. Sur l'écran des
+   coordonnées, chaque choix est un <label class="spr-payment-option"> posé dans un .spr-field. La
+   règle « .spr-field label » (display: block, poids 0,1,1) y dépassait « .spr-payment-option »
+   (display: flex, poids 0,1,0) : le rond passait AU-DESSUS du texte. La règle ci-dessous rend la
+   rangée : rond et texte côte à côte, centrés en hauteur, séparés par l'écart habituel. Son poids
+   (0,4,0 : .spr-app et le montage, même élément, puis .spr-field, puis l'option) dépasse la règle
+   du plugin et une règle de page du type « .xxx .spr-field label » (0,2,1). Elle ne vaut que dans
+   un .spr-field : ailleurs, .spr-payment-option garde son alignement d'origine. Les règles 2.7.4
+   des ronds et des cases, et la rangée du SIRET, ne bougent pas. */
+.spr-app.sresa-montage--tunnel .spr-field .spr-payment-option { display: flex; align-items: center; gap: var(--sresa-espace-10, 10px); }

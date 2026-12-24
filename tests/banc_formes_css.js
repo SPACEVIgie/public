@@ -93,6 +93,10 @@ const SIRET = RANGEE_SIRET.concat([champ('text', 'spr-c-siret')]);
 const EMAIL_BLOC = [RACINE, d('spr-identify-box'), d('spr-identify-row'), champ('email', 'spr-identify-email')];
 const EMAIL_BLOC_EN_CHAMP = [RACINE, d('spr-field'), d('spr-identify-box'), d('spr-identify-row'), champ('email', 'spr-siret-connu-email')];
 const CODE = [RACINE, d('spr-code-row'), champ('text')];
+// (lot D2) Le choix « Professionnel / Particulier » : un label-rangée dans un champ, et le libellé du champ.
+const OPTION = [RACINE, d('spr-field'), d('spr-payment-choice'), { tag: 'label', cls: ['spr-payment-option'] }];
+const LIBELLE = [RACINE, d('spr-field'), { tag: 'label', id: 'spr-c-type-label', cls: [] }];
+// Une règle de page du type « .xxx .spr-field label » pèse elle aussi [0,2,1].
 // Une règle de page du type « .xxx .spr-field input » pèse [0,2,1] : il faut la dépasser.
 const POIDS_PAGE = [0, 2, 1];
 // 14 chiffres x 0,65 em x 16 px + 2 x 16 px de marge intérieure + 2 px de bordure.
@@ -133,6 +137,17 @@ function verifier(css) {
     const v = gagne(rs, lignee, 'flex'); const vx = v ? flex(v.decl.flex) : null;
     dit(vx && vx.base === attendu, 'voisin, ' + nom + ' : base inchangée (' + (vx ? vx.base : 'aucune') + ')');
   }
+  // (lot D2) Choix « Professionnel / Particulier » : le rond À CÔTÉ du texte, pas au-dessus.
+  const od = gagne(rs, OPTION, 'display');
+  dit(od && od.decl.display === 'flex', 'option : l\'affichage qui l\'emporte est « flex » (' + (od ? od.decl.display + ', ' + od.sel : 'aucune règle') + ')');
+  dit(od && /\.spr-app\.sresa-montage--tunnel/.test(od.sel), 'option : cette règle porte le poids du montage');
+  dit(od && cmp(poids(od.sel), POIDS_PAGE) > 0, 'option : elle dépasse « .spr-field label » et une règle de page « .xxx .spr-field label »');
+  const oa = gagne(rs, OPTION, 'align-items');
+  dit(oa && oa.decl['align-items'] === 'center' && cmp(poids(oa.sel), POIDS_PAGE) > 0, 'option : rond et texte centrés en hauteur, au-dessus d\'une règle de page (align-items ' + (oa ? oa.decl['align-items'] : 'absent') + ')');
+  const og = gagne(rs, OPTION, 'gap');
+  dit(og && !/^0(px)?$/.test(og.decl.gap) && cmp(poids(og.sel), POIDS_PAGE) > 0, 'option : un écart entre le rond et le texte, au-dessus d\'une règle de page (gap ' + (og ? og.decl.gap : 'absent') + ')');
+  const ol = gagne(rs, LIBELLE, 'display');
+  dit(ol && ol.decl.display === 'block' && ol.sel === '.spr-field label', 'voisin, libellé du champ : reste un bloc (' + (ol ? ol.decl.display + ', ' + ol.sel : 'aucune règle') + ')');
   return out;
 }
 
@@ -144,6 +159,7 @@ for (const [ok, nom] of verifier(source)) dit(ok, nom);
 const R_RONDS = /\.spr-app\.sresa-montage--tunnel input\[type="radio"\],\s*\.spr-app\.sresa-montage--tunnel input\[type="checkbox"\] \{[^}]*\}/;
 const R_WRAP = /\.sresa-montage--tunnel \.spr-field > \.spr-identify-row \{[^}]*\}/;
 const R_BASE = /(\.sresa-montage--tunnel \.spr-field > \.spr-identify-row input \{ flex: )1 1 var\(--sresa-siret-champ-base, [\d.]+px\)/;
+const R_OPTION = /\.spr-app\.sresa-montage--tunnel \.spr-field \.spr-payment-option \{[^}]*\}/;
 const MUTANTS = [
   ['règle des ronds et des cases retirée', (c) => c.replace(R_RONDS, '')],
   ['ronds et cases : largeur affaiblie (100 %)', (c) => c.replace(R_RONDS, (r) => r.replace('width: auto', 'width: 100%'))],
@@ -153,6 +169,11 @@ const MUTANTS = [
   ['SIRET : base affaiblie (47 px)', (c) => c.replace(R_BASE, '$11 1 var(--sresa-siret-champ-base, 47px)')],
   ['SIRET : base retirée (flex 1)', (c) => c.replace(R_BASE, '$11')],
   ['SIRET : règle étendue aux blocs (sans « > »)', (c) => c.split('.spr-field > .spr-identify-row').join('.spr-field .spr-identify-row')],
+  ['option : règle retirée', (c) => c.replace(R_OPTION, '')],
+  ['option : spécificité retirée (.spr-payment-option seul)', (c) => c.replace(R_OPTION, (r) => r.replace('.spr-app.sresa-montage--tunnel .spr-field ', ''))],
+  ['option : display retiré', (c) => c.replace(R_OPTION, (r) => r.replace('display: flex; ', ''))],
+  ['option : alignement retiré', (c) => c.replace(R_OPTION, (r) => r.replace('align-items: center; ', ''))],
+  ['option : écart retiré', (c) => c.replace(R_OPTION, (r) => r.replace(/ gap: [^;]*;/, ''))],
 ];
 for (const [nom, muter] of MUTANTS) {
   const mute = muter(source);
