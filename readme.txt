@@ -4,7 +4,7 @@ Tags: réservation, salles, coworking
 Requires at least: 5.5
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.7.6
+Stable tag: 2.7.10
 License: GPLv2 or later
 
 Tunnel de réservation en ligne pour S-PACE Business Center.
@@ -49,7 +49,7 @@ dans `[space_mon_espace]` pour l'effacer avant).
 
 * Réservation sur plusieurs dates (non consécutives) prise en charge depuis le tunnel
   public : demande de devis dans tous les cas depuis la version 1.9.6, paiement en ligne
-  par carte pour un client identifié depuis la version 1.9.8. Le crédit salle et le
+  par carte, sans identification nécessaire. Le crédit salle et le
   règlement sur facture fin de mois, eux, restent réservés à une réservation d'un seul jour
   — sur plusieurs dates, seuls devis et paiement en ligne sont proposés.
 * Aucun mode de paiement immédiat (carte, crédit salle ou facture) n'est proposé sur une
@@ -66,6 +66,32 @@ dans `[space_mon_espace]` pour l'effacer avant).
   tunnel, ce contrôle n'a lieu qu'à la confirmation, pas à la recherche.
 
 == Changelog ==
+
+= 2.7.10 =
+* Récapitulatif sur une seule date : le créneau est affiché avec la date (journée, matin,
+  après-midi ou heures précises).
+
+= 2.7.9 =
+* Pauses sur plusieurs dates : quand l'heure choisie tombe hors du créneau d'une date (journée et
+  matinée dans la même demande), la pause de cette date est placée au milieu de son créneau, et
+  l'écran le dit à l'étape des options et au récapitulatif.
+* Sur une seule date, l'écran prévient si l'heure d'une pause est hors du créneau réservé.
+* Première étape : la phrase sur le paiement est détachée du bouton « + Ajouter une date ».
+
+= 2.7.8 =
+* Plusieurs dates : la phrase de la première étape ne dit plus que le paiement en ligne est réservé
+  aux clients identifiés ; il est ouvert à tous.
+* Récapitulatif sur plusieurs dates : l'année est affichée avec chaque date.
+* Étape des options : le titre « Aménagement » est détaché du bouton « + Ajouter une pause ».
+* Limite de 10 dates : le message donne le numéro de téléphone.
+
+= 2.7.7 =
+* Montant annoncé avant paiement : il est désormais égal au montant débité dans tous les cas.
+  Sur plusieurs dates, les options (pauses, plateaux repas, aménagement) sont comptées pour chaque
+  date, et un code promo en euros est déduit comme le serveur le déduit, non plus à chaque date.
+* TVA des options : le taux rendu par le serveur est utilisé quand il est présent, 20 % sinon.
+* Plusieurs dates : l'écran des options rappelle qu'elles valent pour chaque date, et une demande est
+  limitée à 10 dates, comme sur le serveur.
 
 = 2.7.6 =
 * Tunnel, écran des coordonnées : dans le choix « Professionnel / Particulier », le bouton radio

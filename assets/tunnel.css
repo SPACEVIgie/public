@@ -148,6 +148,11 @@
 /* (29/08, refonte modale pause) — remplace les six lignes de quantité par formule : une liste
    récap des pauses déjà ajoutées (modifiable/supprimable) + un bouton « + Ajouter une pause »
    qui ouvre la modale ci-dessous. */
+/* (2.7.8) Le titre « Aménagement » ne touche plus le bouton « + Ajouter une pause ». */
+#spr-btn-ajouter-pause + .spr-field { margin-top: var(--sresa-espace-20, 20px); }
+/* (2.7.9) Même espace sous le bouton « + Ajouter une date », et note d'heure de pause adaptée. */
+#spr-btn-ajouter-date + .spr-hint { margin-top: var(--sresa-espace-16, 16px); }
+.spr-pause-line-note { font-weight: 600; }
 .spr-pause-list { margin-bottom: var(--sresa-espace-10, 10px); }
 .spr-pause-line {
   display: flex; align-items: center; justify-content: space-between; gap: var(--sresa-espace-10, 10px); padding: var(--sresa-espace-10, 10px) 0;

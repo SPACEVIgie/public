@@ -687,44 +687,84 @@
   // exactement comme côté serveur (§ « zéro n'est pas absent », l'option reste sélectionnée et sera
   // livrée même à 0 €). Recalculé à la volée depuis le catalogue déjà chargé (GET /tunnel/options) :
   // aucun aller-retour serveur supplémentaire pour l'affichage.
-  function montantOptionsHt() {
+  //
+  // (2.7.7) UNE LIGNE PAR OPTION, COMPTÉE POUR CHAQUE DATE — les options sont choisies une fois, mais
+  // construirePayload() les envoie pour CHAQUE date, et le serveur les facture pour chaque date.
+  // L'écran ne les comptait qu'une fois : le total annoncé était inférieur au montant débité.
+  function nombreDates() { return 1 + state.datesSupp.length; }
+
+  // Taux de TVA de l'option : celui que le serveur rend au catalogue (`taux_tva`) ; à défaut, 20 %,
+  // le repli du serveur lui-même (lib/tarificationOptions.js, TVA_PCT).
+  function tauxOption(o) { return (o && Number(o.taux_tva)) || 20; }
+  function ttcOption(ht, o) { return round2(round2(ht) * (1 + tauxOption(o) / 100)); }
+
+  // (2.7.9) L'HEURE D'UNE PAUSE, DATE PAR DATE. La pause est choisie une fois, avec une seule heure,
+  // pour toutes les dates : à 13:15 sur une journée ET une matinée, elle tombait après le départ du
+  // client, et le serveur enregistre l'heure reçue sans la contrôler. Quand l'heure choisie sort de
+  // plus de 30 minutes du créneau d'une date, cette date reçoit le milieu de SON créneau, et l'écran le
+  // dit (étape Options et récapitulatif). Sur une date unique, l'heure saisie n'est jamais changée :
+  // l'écran prévient seulement.
+  var TOLERANCE_PAUSE_MIN = 30;
+  function minutesDe(heure) {
+    var m = /^(\d{1,2}):(\d{2})/.exec(String(heure || ''));
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  }
+  function pauseHorsCreneau(heure, hor) {
+    var h0 = minutesDe(heure), d = minutesDe(hor.debut), f = minutesDe(hor.fin);
+    return h0 !== null && d !== null && f !== null && (h0 < d - TOLERANCE_PAUSE_MIN || h0 > f + TOLERANCE_PAUSE_MIN);
+  }
+  function horairesDuJour(j) {
+    return j.unite === 'heure' ? { debut: j.heure_debut, fin: j.heure_fin }
+      : horairesPourJour(j.unite, j.creneau === 'apres_midi' ? 'apresmidi' : 'matin');
+  }
+  function heurePausePourJour(pz, j) {
+    var hor = horairesDuJour(j);
+    return state.datesSupp.length && pauseHorsCreneau(pz.heure_pause, hor) ? heureParDefautPause(hor) : pz.heure_pause;
+  }
+  // Ce que l'écran dit d'une pause dont l'heure ne convient pas à toutes les dates ; '' sinon.
+  function noteHeurePause(pz) {
+    var jours = joursRecherche();
+    if (jours.length === 1) {
+      var hor = horairesDuJour(jours[0]);
+      return pauseHorsCreneau(pz.heure_pause, hor)
+        ? 'Cette heure est en dehors de votre créneau (' + hor.debut + '–' + hor.fin + '). Modifiez-la si besoin.' : '';
+    }
+    return jours.slice().sort(function (a, b) { return a.date_jour < b.date_jour ? -1 : 1; }).map(function (j) {
+      var heure = heurePausePourJour(pz, j);
+      return heure === pz.heure_pause ? '' : formatDateFr(j.date_jour) + ' : servie à ' + heure + ', pour rester dans votre créneau.';
+    }).filter(Boolean).join(' ');
+  }
+
+  // Lignes d'options pour UNE date : même formule et mêmes arrondis, ligne par ligne, que le serveur.
+  function lignesOptionsParDate() {
     var cat = state.optionsCatalogue;
-    if (!cat) return 0;
-    var ht = 0;
-    // (29/08, refonte modale pause) — CORRECTIF ANNEXE trouvé en migrant vers `state.pauses` :
-    // l'ancien calcul multipliait par la quantité UNIQUEMENT en `par_personne`, jamais en
-    // `forfait` (toujours ×1) — alors que le serveur (tarificationOptions.js, correctif du 28/08,
-    // [[sresa_tarif_pauses_forfait_lots_2026_08_28]]) multiplie les DEUX par `nombre_personnes`
-    // (effectif ou nombre de lots selon l'unité, même champ). L'estimation affichée au client
-    // sous-évaluait donc une pause forfait à plus d'un lot (ex. 3 lots de « 10 capsules de café
-    // Merling » affichés au prix d'1 seul) — jamais la FACTURATION réelle (déjà correcte côté
-    // serveur), seulement ce que le client voyait avant de payer. Corrigé au passage : chaque
-    // pause de `state.pauses` compte pour `nombre_personnes × prix_ht`, quelle que soit l'unité.
+    if (!cat) return [];
+    var lignes = [];
+    function ajouter(o, quantite) {
+      if (!o || o.prix_ht == null) return;
+      var ht = round2(Number(o.prix_ht) * quantite);
+      lignes.push({ ht: ht, ttc: ttcOption(ht, o) });
+    }
+    // Pauses : `nombre_personnes` porte l'effectif ou le nombre de lots selon l'unité, et le serveur
+    // multiplie dans les deux cas.
     state.pauses.forEach(function (pz) {
-      var p = cat.pauses.filter(function (x) { return String(x.id) === String(pz.formule_id); })[0];
-      if (!p || p.prix_ht == null) return;
-      ht += Number(p.prix_ht) * (Number(pz.nombre_personnes) || 0);
+      ajouter(cat.pauses.filter(function (x) { return String(x.id) === String(pz.formule_id); })[0], Number(pz.nombre_personnes) || 0);
     });
-    if (state.selectedRestauration > 0 && cat.restauration.length && cat.restauration[0].prix_ht != null) {
+    if (state.selectedRestauration > 0 && cat.restauration.length) {
       var r = cat.restauration[0];
-      ht += Number(r.prix_ht) * (r.unite_facturation === 'par_personne' ? state.selectedRestauration : 1);
+      ajouter(r, r.unite_facturation === 'par_personne' ? state.selectedRestauration : 1);
     }
     if (state.selectedAmenagementId) {
       var a = cat.amenagements.filter(function (x) { return x.id === state.selectedAmenagementId; })[0];
-      if (a && a.prix_ht != null) {
-        var effectif = Number(state.search.capaciteMin) || 0;
-        ht += Number(a.prix_ht) * (a.unite_facturation === 'par_personne' ? effectif : 1);
-      }
+      if (a) ajouter(a, a.unite_facturation === 'par_personne' ? (Number(state.search.capaciteMin) || 0) : 1);
     }
-    return round2(ht);
+    return lignes;
   }
-
-  // TVA 20 % — même taux constant que le serveur applique aux options (lib/tarificationOptions.js,
-  // TVA_PCT, « alignée sur la salle »). ⚠️ Un seul taux existe aujourd'hui pour toutes les options y
-  // compris la restauration ; si un jour un taux différencié est décidé côté S-RESA, CE calcul devra
-  // suivre (note de session du 25/08 — non tranché à ce jour, le taux réellement facturé reste 20 %).
+  function montantOptionsHt() {
+    return round2(lignesOptionsParDate().reduce(function (t, l) { return t + l.ht; }, 0) * nombreDates());
+  }
   function montantOptionsTtc() {
-    return round2(montantOptionsHt() * 1.2);
+    return round2(lignesOptionsParDate().reduce(function (t, l) { return t + l.ttc; }, 0) * nombreDates());
   }
 
   // Total formaté (salle + options), pour les étapes récap et paiement Stripe.
@@ -812,8 +852,9 @@
   // (pasMinutes(), même granularité que les créneaux de réservation) et pincé à l'intérieur du
   // créneau si l'arrondi le faisait déborder. Reste un DÉFAUT modifiable dans la modale — jamais
   // imposé.
-  function heureParDefautPause() {
-    var hor = computeCreneauHoraires();
+  // (2.7.9) `hor` : la fenêtre d'une date précise ; sans argument, celle de la date principale.
+  function heureParDefautPause(hor) {
+    hor = hor || computeCreneauHoraires();
     if (!hor.debut || !hor.fin) return '10:30';
     var d = hor.debut.split(':').map(Number);
     var f = hor.fin.split(':').map(Number);
@@ -871,7 +912,7 @@
   // Choisi pour que le client reconnaisse le même vocabulaire d'une communication à l'autre.
   function libelleDateFrLong(iso) {
     var d = new Date(iso + 'T00:00:00');
-    var label = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    var label = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     return label.charAt(0).toUpperCase() + label.slice(1);
   }
 
@@ -1145,16 +1186,19 @@
     // n'invite pas à ajouter une date tant que la date principale est en heures précises, plutôt
     // que de proposer un mode qui obligerait à re-choisir une durée incompatible.
     var peutAjouter = s.unite !== 'heure';
+    var plafondAtteint = nombreDates() >= PLAFOND_DATES;
     return h(['<div class="spr-multi-dates">',
       '<div class="spr-multi-dates-title">Plusieurs dates ?</div>',
       rows,
-      peutAjouter
+      peutAjouter && plafondAtteint
+        ? '<div class="spr-hint">Une demande porte sur ' + PLAFOND_DATES + ' dates au plus. Pour une durée plus longue, appelez-nous au <a href="tel:+33546504686">05 46 50 46 86</a>.</div>'
+        : peutAjouter
         ? '<button type="button" class="spr-btn" id="spr-btn-ajouter-date">+ Ajouter une date</button>'
         : '<div class="spr-hint">« Heures précises » n\'est pas proposé pour plusieurs dates.</div>',
-      // (01/09 soir, lot D complet) — cette phrase ne peut plus annoncer « devis obligatoire » : un
-      // client identifié peut désormais payer directement plusieurs dates en ligne (le mode réel
-      // proposé, lui, est décidé étape 4 par le serveur — /options-paiement, jamais ici).
-      state.datesSupp.length ? h(['<div class="spr-hint">Sur plusieurs dates, le paiement en ligne reste possible si vous êtes identifié(e) ; sinon nous établissons un devis.</div>']) : '',
+      // (2.7.8) Depuis le 03/11/2026 le serveur accepte la carte sans identification, sur plusieurs
+      // dates aussi ; crédit salle et facture restent réservés à une seule date (renderStepPaiement).
+      // Le mode réellement proposé est décidé à l'étape 4 par le serveur (/options-paiement).
+      state.datesSupp.length ? h(['<div class="spr-hint">Sur plusieurs dates, vous pouvez demander un devis ou, si les créneaux le permettent, payer en ligne par carte.</div>']) : '',
       '</div>']);
   }
 
@@ -1333,10 +1377,10 @@
   // secondaire entre parenthèses. C'est déjà la convention retenue à l'étape Récapitulatif
   // (§4, 25/08 — spr-recap-total en évidence, spr-recap-ht-info en dessous, discret) : l'étape
   // Options était la seule à afficher l'inverse (HT dominant, « 7.00 € HT (8.40 € TTC) »),
-  // incohérence signalée par Olivier le 29/08. Même donnée (prix_ht), même taux 20 % que
-  // montantOptionsTtc() — aucun second calcul.
-  function libelleMontantTtcHt(prixHt) {
-    var ttc = Number(prixHt) * 1.2;
+  // incohérence signalée par Olivier le 29/08. Même donnée (prix_ht), même taux que
+  // montantOptionsTtc() (celui de l'option `o`) — aucun second calcul.
+  function libelleMontantTtcHt(prixHt, o) {
+    var ttc = ttcOption(Number(prixHt), o);
     var ttcFr = eurosFr(ttc, 'TTC');
     if (ttcFr === null) return ''; // (C1f) prix illisible : aucun montant, jamais « NaN »
     return h(['<span class="spr-montant-ttc">', ttcFr, '</span>',
@@ -1351,12 +1395,13 @@
     var formule = cat.pauses.filter(function (p) { return String(p.id) === String(pz.formule_id); })[0];
     var uniteMot = formule && formule.unite_facturation === 'forfait' ? 'lot(s)' : 'pers.';
     var montant = formule && formule.prix_ht != null
-      ? libelleMontantTtcHt(Number(formule.prix_ht) * (Number(pz.nombre_personnes) || 0))
+      ? libelleMontantTtcHt(Number(formule.prix_ht) * (Number(pz.nombre_personnes) || 0), formule)
       : 'Prix à définir';
     return h(['<div class="spr-pause-line">',
       '<div class="spr-pause-line-info">',
       '<div class="spr-pause-line-nom">', esc(formule ? formule.nom : 'Formule'), '</div>',
       '<div class="spr-pause-line-detail">', esc(pz.heure_pause), ' — ', pz.nombre_personnes, ' ', uniteMot, ' — ', montant, '</div>',
+      noteHeurePause(pz) ? '<div class="spr-pause-line-detail spr-pause-line-note">' + esc(noteHeurePause(pz)) + '</div>' : '',
       '</div>',
       '<div class="spr-pause-line-actions">',
       '<button type="button" class="spr-btn spr-ghost spr-pause-modifier" data-pause-key="', pz.key, '">Modifier</button>',
@@ -1381,7 +1426,7 @@
       : '<div class="spr-subtitle">Aucune pause disponible.</div>';
 
     var restauRow = cat.restauration.length ? h(['<div class="spr-option-row"><div><div class="spr-option-name">Plateau repas</div>',
-      '<div class="spr-option-price">', libelleMontantTtcHt(cat.restauration[0].prix_ht), ' / personne</div></div>',
+      '<div class="spr-option-price">', libelleMontantTtcHt(cat.restauration[0].prix_ht, cat.restauration[0]), ' / personne</div></div>',
       '<div class="spr-qty"><button id="spr-restau-minus">−</button><span>', state.selectedRestauration, '</span><button id="spr-restau-plus">+</button></div>',
       '</div>']) : '';
 
@@ -1391,7 +1436,7 @@
         // Un <select> natif ignore tout balisage dans ses <option> — texte brut, TTC d'abord
         // (même inversion qu'ailleurs sur cette étape).
         // (C1f) Prix illisible : le nom seul, jamais « NaN ».
-        var plusTtc = eurosFr(Number(a.prix_ht) * 1.2, 'TTC');
+        var plusTtc = eurosFr(ttcOption(Number(a.prix_ht), a), 'TTC');
         return '<option value="' + a.id + '"' + (state.selectedAmenagementId === a.id ? ' selected' : '') + '>' + esc(a.nom) + (plusTtc !== null ? ' (+' + plusTtc + ' / +' + eurosFr(Number(a.prix_ht), 'HT') + ')' : '') + '</option>';
       }).join(''),
       '</select></div>']) : '';
@@ -1406,6 +1451,7 @@
     return identifyBanner + h(['<div class="spr-card">',
       '<div class="spr-title">Options complémentaires</div>',
       '<div class="spr-subtitle">Facultatif — vous pouvez continuer sans rien sélectionner.</div>',
+      nombreDates() > 1 ? '<div class="spr-hint">Les options choisies sont servies et facturées pour chacune de vos ' + nombreDates() + ' dates.</div>' : '',
       pausesHtml, restauRow, amenagementHtml,
       '<div class="spr-actions">',
       '<button class="spr-btn" id="spr-btn-retour2">← Retour</button>',
@@ -1947,6 +1993,25 @@
     if (el && el.focus) el.focus();
   }
 
+  // (2.7.10) Date unique au récapitulatif : le jour ET le créneau, comme sur plusieurs dates. Le client
+  // doit pouvoir vérifier matin, après-midi ou heures précises avant d'envoyer.
+  function libelleDateUnique() {
+    var s = state.search;
+    if (s.unite !== 'heure') return ligneJourLabel(s.date, s.unite, s.demiPeriode);
+    return libelleDateFrLong(s.date) + (s.heureDebut && s.heureFin ? ' — ' + s.heureDebut + '–' + s.heureFin : '');
+  }
+
+  // Vrai si les prix par date de la salle choisie font, au centime d'arrondi par date près, son prix total.
+  function prixParDateFontLeTotal(espace) {
+    var m = state.disponibiliteMulti, t = tarifSelection();
+    if (!m || !espace || !t || t.erreur || t.tarif_ttc == null) return false;
+    var somme = m.parJour.reduce(function (acc, pj) {
+      var tj = pj.especesParId[espace.id];
+      return acc + (tj && !tj.erreur ? Number(tj.tarif_ttc) : NaN);
+    }, 0);
+    return Math.abs(somme - Number(t.tarif_ttc)) <= 0.01 * m.parJour.length + 0.001;
+  }
+
   // ---- Étape 5 : récapitulatif ----
   function renderStepRecap() {
     var multiJours = state.datesSupp.length > 0;
@@ -1961,7 +2026,10 @@
     // quand même se détailler, sinon le client verrait « Majoration : 60 € / Total : X € » sans
     // jamais savoir ce que vaut la salle seule.
     var majorationLignes = majorationFerieLignes();
-    var showSalleLine = (optionsMontant > 0 || majorationLignes.length > 0) && salleTtc;
+    // (2.7.7) Les prix par date ne sont montrés que s'ils font bien le prix de la salle : avec un code
+    // promo en euros, déduit une seule fois, leur somme serait plus basse que le montant réel.
+    var prixParDateJustes = !multiJours || prixParDateFontLeTotal(espace);
+    var showSalleLine = (optionsMontant > 0 || majorationLignes.length > 0 || !prixParDateJustes) && salleTtc;
     var montantTtc = fmtMontantTotal();
     // §4 « à l'écran de paiement, le TTC reste dominant, le HT en information » — cette étape
     // précède l'envoi/le paiement (mode déjà choisi) : même hiérarchie qu'à l'étape 7 ci-dessous.
@@ -1976,8 +2044,8 @@
     // (01/09, lot D court) — une ligne PAR DATE, MÊME FORMAT que le mail n°4 (§5 du cadrage :
     // « Lundi 21 septembre — Après-midi (14:00–18:00) », lib/emailToutEstPret.js::libelleDureeJour)
     // + le prix de CE jour pour la salle choisie (state.disponibiliteMulti.parJour, posé par
-    // doRechercheMulti — tarif linéaire en duree, donc le prix par jour est exact, pas une
-    // approximation). Mono-date : une seule ligne « Date », strictement inchangée.
+    // doRechercheMulti — tarif linéaire en duree, donc le prix par jour est exact ;
+    // sauf code promo en euros, cf. prixParDateJustes). Mono-date : une seule ligne « Date », strictement inchangée.
     var dateLignesHtml;
     if (multiJours && state.disponibiliteMulti) {
       var joursTries = [{ date: state.search.date, unite: state.search.unite, demiPeriode: state.search.demiPeriode }]
@@ -1987,11 +2055,11 @@
       dateLignesHtml = joursTries.map(function (j) {
         var pj = state.disponibiliteMulti.parJour.filter(function (x) { return x.date === j.date; })[0];
         var tarifJour = (pj && espace) ? pj.especesParId[espace.id] : null;
-        var prix = (tarifJour && !tarifJour.erreur) ? (fmtTtc(tarifJour) || '') : '';
+        var prix = (prixParDateJustes && tarifJour && !tarifJour.erreur) ? (fmtTtc(tarifJour) || '') : '';
         return h(['<div class="spr-recap-line"><span>', esc(ligneJourLabel(j.date, j.unite, j.demiPeriode)), '</span><span>', prix, '</span></div>']);
       }).join('');
     } else {
-      dateLignesHtml = h(['<div class="spr-recap-line"><span>Date</span><span>', formatDateFr(state.search.date), '</span></div>']);
+      dateLignesHtml = h(['<div class="spr-recap-line"><span>Date</span><span>', esc(libelleDateUnique()), '</span></div>']);
     }
 
     // (31/08, §6) — le badge (et « Gérer mes réservations ») suit désormais le client à TOUTES
@@ -2019,7 +2087,13 @@
       // saisi mais écarté par le non-cumul ne doit pas laisser croire qu'il joue sur ce prix.
       state.codePromo ? h(['<div class="spr-recap-line"><span>Code promo</span><span>', esc(libelleRecapCode()), '</span></div>']) : '',
       showSalleLine ? h(['<div class="spr-recap-line"><span>Salle</span><span>', salleTtc, '</span></div>']) : '',
-      optionsMontant > 0 ? h(['<div class="spr-recap-line"><span>Options</span><span>', fmtMontant(optionsMontant), '</span></div>']) : '',
+      optionsMontant > 0 ? h(['<div class="spr-recap-line"><span>Options', nombreDates() > 1 ? ' (' + nombreDates() + ' dates)' : '', '</span><span>', fmtMontant(optionsMontant), '</span></div>']) : '',
+      // (2.7.9) Une pause dont l'heure a été adaptée à une date se relit avant l'envoi.
+      state.optionsCatalogue ? state.pauses.map(function (pz) {
+        var note = noteHeurePause(pz);
+        var f = state.optionsCatalogue.pauses.filter(function (p) { return String(p.id) === String(pz.formule_id); })[0];
+        return note ? '<div class="spr-hint">' + esc((f ? f.nom : 'Pause') + ' de ' + pz.heure_pause + ' — ' + note) + '</div>' : '';
+      }).join('') : '',
       renderMajorationFerie(),
       montantTtc ? h(['<div class="spr-recap-line spr-recap-total"><span>Montant', enLigne ? ' à régler' : ' estimé', ' TTC</span><span>', montantTtc, '</span></div>']) : '',
       montantHt ? h(['<div class="spr-recap-line spr-recap-ht-info"><span>dont HT</span><span>', montantHt, '</span></div>']) : '',
@@ -2444,7 +2518,10 @@
     doRecherche();
   }
 
+  // Même plafond que le serveur (lib/plafondJours.js, PLAFOND_JOURS) : au-delà, il refuse la demande.
+  var PLAFOND_DATES = 10;
   function ajouterDateSupp() {
+    if (nombreDates() >= PLAFOND_DATES) return;
     state.datesSupp.push({ key: ++_dateSuppKeySeq, date: '', unite: 'journee', demiPeriode: 'matin' });
     render();
   }
@@ -2467,8 +2544,9 @@
   // cf. cadrage « rien à construire côté disponibilité partielle » — chaque appel, lui, est déjà
   // du serveur qui accepte). Le tarif de chaque salle candidate est la SOMME de son tarif propre
   // sur chaque date (calculerTarif est linéaire en duree — lib/tarification.js — sommer les
-  // tarifs par jour d'une même salle donne exactement le même total que le regroupement par unité
-  // fait côté serveur à la création, cf. routes/tunnel.js POST /reserver).
+  // tarifs par jour d'une même salle ne donne PAS toujours le total facturé : un code promo en euros
+  // est déduit UNE fois par unité à la création (routes/tunnel.js POST /reserver), pas à chaque date.
+  // (2.7.7) Le prix de la demande est donc demandé au serveur par unité, sur le nombre de dates.
   // (correctif 01/09) `conserverEtape` — même paramètre que doRecherche(), pour la même raison :
   // la restauration du snapshot d'identification (init(), consumeSnapshot()) cible l'étape
   // quittée pour s'identifier, qui peut être Salle/Options/Paiement (2/3/4), pas seulement la
@@ -2503,11 +2581,11 @@
     state.error = null;
     render();
 
-    var requetes = toutesDates.map(function (j) {
+    function demanderDate(j, duree) {
       var creneau = j.unite === 'demi_journee' ? (j.demiPeriode === 'apresmidi' ? 'apres_midi' : 'matin') : undefined;
       var qs = '?date_debut=' + encodeURIComponent(j.date) + '&date_fin=' + encodeURIComponent(j.date)
         + '&capacite_min=' + encodeURIComponent(s.capaciteMin) + '&unite=' + encodeURIComponent(j.unite)
-        + '&duree=1&type_reservation=' + encodeURIComponent(s.typeReservation)
+        + '&duree=' + duree + '&type_reservation=' + encodeURIComponent(s.typeReservation)
         + (creneau ? '&creneau=' + encodeURIComponent(creneau) : '')
         // (TEMPS 2, 01/09 soir) — CORRECTIF : ce paramètre était codé en dur à 0, quel que soit
         // state.nonRemboursable — cocher le NANR en multi-dates n'avait donc jusqu'ici AUCUN
@@ -2524,9 +2602,24 @@
         + (state.codePromo ? '&code=' + encodeURIComponent(state.codePromo) : '')
         + (state.token ? '&token=' + encodeURIComponent(state.token) : '');
       return api('/tunnel/disponibilite' + qs).then(function (data) { return { jour: j, data: data }; });
-    });
+    }
+    var requetes = toutesDates.map(function (j) { return demanderDate(j, 1); });
 
-    return Promise.all(requetes).then(function (resultats) {
+    // Mêmes groupes que POST /reserver : une unité = un calcul, sur le nombre de dates de cette unité,
+    // demandé pour la première date du groupe. Une unité présente une seule fois garde sa réponse.
+    function tariferParUnite(resultats) {
+      var groupes = {};
+      resultats.forEach(function (r) { (groupes[r.jour.unite] = groupes[r.jour.unite] || []).push(r); });
+      return Promise.all(Object.keys(groupes).map(function (u) {
+        var g = groupes[u];
+        if (g.length === 1) return g[0];
+        var premiere = g.slice().sort(function (a, b) { return a.jour.date < b.jour.date ? -1 : 1; })[0];
+        return demanderDate(premiere.jour, g.length);
+      })).then(function (tarifs) { return { resultats: resultats, tarifs: tarifs }; });
+    }
+
+    return Promise.all(requetes).then(tariferParUnite).then(function (reponses) {
+      var resultats = reponses.resultats, tarifsParUnite = reponses.tarifs;
       state.loading = false;
       state.identifie = !!resultats[0].data.identifie;
       state.identiteInfo = resultats[0].data.identite_info || null;
@@ -2555,9 +2648,10 @@
         // refusée ici signifie donc que le jour le plus tôt l'est aussi. `undefined` (champ absent)
         // n'est pas un verdict et ne doit pas se laisser écraser par un `null`.
         var nanrEligible, nanrPct = 0;
-        resultats.forEach(function (r) {
+        tarifsParUnite.forEach(function (r) {
           var e = r.data.espaces.filter(function (x) { return x.id === id; })[0];
-          if (!e) return;
+          // Salle prise entre les deux demandes : pas de prix partiel, donc pas de prix du tout.
+          if (!e) { erreur = 'Tarif indisponible pour cette salle.'; return; }
           if (!premier) premier = e;
           if (e.surclasse) surclasse = true;
           if (e.tarif && e.tarif.erreur) { erreur = e.tarif.erreur; return; }
@@ -2998,7 +3092,7 @@
     var datesOptions = multiJours ? joursRecherche() : [{ date_jour: s.date }];
     datesOptions.forEach(function (j) {
       state.pauses.forEach(function (pz) {
-        options.pauses.push({ date_jour: j.date_jour, heure_pause: pz.heure_pause, formule_id: pz.formule_id, nombre_personnes: pz.nombre_personnes });
+        options.pauses.push({ date_jour: j.date_jour, heure_pause: multiJours ? heurePausePourJour(pz, j) : pz.heure_pause, formule_id: pz.formule_id, nombre_personnes: pz.nombre_personnes });
       });
       if (state.selectedRestauration > 0 && state.optionsCatalogue.restauration.length) {
         options.restauration.push({ date_jour: j.date_jour, nombre_personnes: state.selectedRestauration, heure_livraison: '12:30' });
