@@ -294,8 +294,101 @@
     else if (state.vue === 'detail') body = renderDetail();
     else body = '<div class="spme-loading">Chargement…</div>';
 
+    var focusAvant = repererFocus();
     root.innerHTML = body;
     bind();
+    placerFocus(focusAvant);
+    annoncer();
+  }
+
+  // (2.7.15, RGAA 7.5 et 12.8) render() réécrit tout l'écran. Même règle que dans le tunnel : le focus
+  // retrouve l'élément équivalent, va au titre d'un nouvel écran, et le résultat d'un geste est dit.
+  // Rien ne bouge tant que le visiteur n'a rien fait ici, ni s'il est ailleurs dans la page.
+  var visiteurActif = false, vueRendue = null, focusEnAttente = null, origine = null, confirmationVue = null, rouverture = false;
+  ['click', 'keydown', 'change'].forEach(function (t) { root.addEventListener(t, function () { visiteurActif = true; }, true); });
+
+  function signature(el) {
+    return el.id || [el.className, el.getAttribute('data-jour-id'), el.getAttribute('data-pause-id'), el.getAttribute('data-id')].join('|');
+  }
+  // Rend false si le focus est ailleurs dans la page, sinon la signature à retrouver (ou null).
+  function repererFocus() {
+    var el = document.activeElement;
+    if (!el || el === document.body || el === root) return focusEnAttente;
+    return root.contains(el) ? signature(el) : false;
+  }
+  function trouver(sig) {
+    var tous = sig ? root.querySelectorAll('input, select, textarea, button, a, [role="button"], .spme-title') : [];
+    for (var i = 0; i < tous.length; i++) if (signature(tous[i]) === sig) return tous[i];
+    return null;
+  }
+  function placerFocus(avant) {
+    focusEnAttente = null;
+    if (!visiteurActif || avant === false) { vueRendue = state.vue; return; }
+    if (state.vue === 'chargement') { focusEnAttente = avant; return; }
+    var nouvelleVue = vueRendue !== state.vue;
+    vueRendue = state.vue;
+    // La fiche est relue puis son panneau rouvert aussitôt : on attend le panneau.
+    if (rouverture && state.vue === 'detail') { focusEnAttente = avant; return; }
+    var cible = trouver(avant);
+    if (!cible && state.annulationEnvoyee && /spme-btn-annuler/.test(avant)) cible = root.querySelector('.spme-ok:last-child');
+    // Une question (« Oui, supprimer ce jour ») vient d'apparaître : le focus va à son texte, jamais sur le
+    // bouton qui valide. Une fois la question partie, il revient au bouton de départ.
+    var question = root.querySelector('.spme-annuler-box p');
+    var cle = question ? question.textContent : null;
+    if (cle && cle !== confirmationVue) { origine = origine || avant; cible = question; }
+    confirmationVue = cle;
+    if (!cible && root.querySelector('.spme-attente') && !nouvelleVue) { origine = origine || avant; focusEnAttente = avant; return; }
+    if (!cible) cible = trouver(origine);
+    if (cible && cible.disabled) { focusEnAttente = avant; return; }
+    if (!question && !root.querySelector('.spme-attente')) origine = null;
+    if (!cible && !nouvelleVue && !avant) return;
+    if (!cible) cible = (!nouvelleVue && root.querySelector('.spme-error, [aria-expanded="true"]')) || root.querySelector('.spme-title');
+    if (!cible) return;
+    if (!/^(INPUT|SELECT|TEXTAREA|BUTTON|A)$/.test(cible.tagName) && !cible.hasAttribute('tabindex')) cible.setAttribute('tabindex', '-1');
+    cible.focus(nouvelleVue ? undefined : { preventScroll: true });
+  }
+
+  var zoneAnnonce = null, attenteAnnonce = null, vueDite = null, messagesDits = [], aDire = '';
+  var MODIFICATION_FAITE = 'Modification enregistrée.';
+  function compter(n, un, plusieurs) { return n === 1 ? '1 ' + un : n + ' ' + plusieurs; }
+  function texteVue() {
+    if (state.vue === 'liste') {
+      var n = state.reservations.length;
+      if (!n) return 'Mes réservations. Aucune réservation trouvée pour ce compte.';
+      var annulees = state.reservations.filter(estAnnulee).length;
+      var passees = state.reservations.filter(function (r) { return !estAnnulee(r) && r.est_passee; }).length;
+      return 'Mes réservations : ' + [[n - annulees - passees, 'à venir', 'à venir'], [passees, 'passée', 'passées'], [annulees, 'annulée', 'annulées']]
+        .filter(function (x) { return x[0]; }).map(function (x) { return compter(x[0], x[1], x[2]); }).join(', ') + '.';
+    }
+    if (state.vue === 'detail' && state.detail) {
+      return 'Réservation ' + (state.detail.espace_nom || state.detail.numero_devis || '') + ', '
+        + (LABELS_RESERVATION[state.detail.statut_reservation] || state.detail.statut_reservation || '') + '.';
+    }
+    return 'Mon espace S-PACE.';
+  }
+  function annoncer() {
+    if (!zoneAnnonce) {
+      zoneAnnonce = document.createElement('div');
+      zoneAnnonce.className = 'spme-annonce';
+      zoneAnnonce.setAttribute('aria-live', 'polite');
+      zoneAnnonce.setAttribute('aria-atomic', 'true');
+      root.parentNode.insertBefore(zoneAnnonce, root.nextSibling);
+    }
+    if (state.vue === 'chargement') { if (vueDite === null) vueDite = 'chargement'; return; }
+    var change = vueDite !== state.vue, premier = vueDite === null, dits = [];
+    // Nouvel écran : son titre et ses messages de réussite ou d'erreur. Même écran : tout message neuf.
+    var messages = Array.prototype.map.call(root.querySelectorAll('.spme-banner, .spme-annuler-box p'), function (x) {
+      return { texte: x.textContent, fort: /spme-(ok|error)/.test(x.className) };
+    });
+    if (change) dits.push(texteVue());
+    else if (aDire) dits.push(aDire);
+    messages.forEach(function (m) { if (change ? m.fort : messagesDits.indexOf(m.texte) < 0) dits.push(m.texte); });
+    messagesDits = messages.map(function (m) { return m.texte; });
+    vueDite = state.vue; aDire = '';
+    if (premier || !dits.length) return;
+    clearTimeout(attenteAnnonce);
+    zoneAnnonce.textContent = ''; // un texte identique est redit
+    attenteAnnonce = setTimeout(function () { zoneAnnonce.textContent = dits.join(' '); }, 200);
   }
 
   var EMAIL_MANQUANT = 'Merci de renseigner votre email.';
@@ -403,7 +496,7 @@
           r.statut_annulation && LABELS_ANNULATION[r.statut_annulation]
             ? h(['<span class="spme-badge spme-badge-warn">', esc(LABELS_ANNULATION[r.statut_annulation]), '</span>']) : '']);
       }
-      return h(['<div class="spme-resa-row" data-id="', r.id, '">',
+      return h(['<div class="spme-resa-row" role="button" tabindex="0" data-id="', r.id, '">',
         '<div class="spme-resa-main">',
         '<div class="spme-resa-titre">', esc(r.espace_nom || 'Réservation'), ' — <span class="spme-resa-ref">', esc(r.numero_devis || ('#' + r.id)), '</span></div>',
         '<div class="spme-resa-dates">', esc(periodeLabel(r)), '</div></div>',
@@ -441,8 +534,8 @@
   function renderJourSupprZone(jourId) {
     var action = state.jourSupprConfirm;
     if (!action || action.jourId !== jourId) return '';
-    if (action.loading) return '<p class="spme-text">Calcul en cours…</p>';
-    if (action.deleting) return '<p class="spme-text">Suppression…</p>';
+    if (action.loading) return '<p class="spme-text spme-attente">Calcul en cours…</p>';
+    if (action.deleting) return '<p class="spme-text spme-attente">Suppression…</p>';
     if (action.error) return h(['<div class="spme-banner spme-error">', esc(action.error), '</div>']);
     if (action.confirmingDelete) {
       return h(['<div class="spme-annuler-box">',
@@ -463,12 +556,12 @@
 
   function renderPausesZone(jourId) {
     if (state.pausesJourId !== jourId) return '';
-    if (!state.pausesListe) return '<p class="spme-text">Chargement…</p>';
+    if (!state.pausesListe) return '<p class="spme-text spme-attente">Chargement…</p>';
     var lignes = state.pausesListe.map(function (p) {
       var retraitZone = '';
       var rc = state.pauseRetraitConfirm;
       if (rc && rc.pauseId === p.id) {
-        if (rc.retraitEnCours) retraitZone = '<p class="spme-text">Retrait…</p>';
+        if (rc.retraitEnCours) retraitZone = '<p class="spme-text spme-attente">Retrait…</p>';
         else if (rc.error) retraitZone = h(['<div class="spme-banner spme-error">', esc(rc.error), '</div>']);
         else if (rc.confirmingRetrait) {
           retraitZone = h(['<div class="spme-annuler-box">',
@@ -484,12 +577,15 @@
       return h(['<div class="spme-jour-row"><span>', esc(String(p.heure_pause).slice(0, 5)), ' — ', esc(p.formule_nom), ' (', p.nombre_personnes, ' pers.)</span>', boutonRetrait, '</div>', retraitZone]);
     }).join('') || '<p class="spme-text">Aucune pause sur ce jour.</p>';
 
+    // (2.7.15) La question « Oui, ajouter cette pause » réécrit le formulaire : la saisie y est remise.
+    // Sans cela, la liste revenait à la première formule, et c'est elle qui était ajoutée.
+    var saisie = state.pauseAjoutConfirm && state._pauseAjoutValeurs && state._pauseAjoutValeurs.jourId === jourId ? state._pauseAjoutValeurs : null;
     var formules = state.formulesPause || [];
-    var options = formules.map(function (f) { return h(['<option value="', f.id, '">', esc(f.nom), '</option>']); }).join('');
+    var options = formules.map(function (f) { return h(['<option value="', f.id, '"', saisie && String(saisie.formuleId) === String(f.id) ? ' selected' : '', '>', esc(f.nom), '</option>']); }).join('');
     var ajoutZone = '';
     var ac = state.pauseAjoutConfirm;
     if (ac) {
-      if (ac.ajoutEnCours) ajoutZone = '<p class="spme-text">Ajout…</p>';
+      if (ac.ajoutEnCours) ajoutZone = '<p class="spme-text spme-attente">Ajout…</p>';
       else if (ac.error) ajoutZone = h(['<div class="spme-banner spme-error">', esc(ac.error), '</div>']);
       else if (ac.confirmingAjout) {
         ajoutZone = h(['<div class="spme-annuler-box">',
@@ -503,8 +599,8 @@
       '<div class="spme-identify-title" style="margin-top:10px;">Ajouter une pause</div>',
       '<select class="spme-select spme-pause-formule" aria-label="Formule de la pause" data-jour-id="', jourId, '">', options, '</select>',
       '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">',
-      '<input type="time" class="spme-pause-heure" aria-label="Heure de la pause" data-jour-id="', jourId, '" value="10:30">',
-      '<input type="number" min="1" class="spme-effectif-input spme-pause-effectif" aria-label="Effectif de la pause" data-jour-id="', jourId, '" placeholder="Effectif">',
+      '<input type="time" class="spme-pause-heure" aria-label="Heure de la pause" data-jour-id="', jourId, '" value="', saisie ? esc(saisie.heurePause) : '10:30', '">',
+      '<input type="number" min="1" class="spme-effectif-input spme-pause-effectif" aria-label="Effectif de la pause" data-jour-id="', jourId, '" value="', saisie && saisie.nombrePersonnes ? esc(saisie.nombrePersonnes) : '', '" placeholder="Effectif">',
       '<button class="spme-btn spme-btn-pause-ajout-demander" data-jour-id="', jourId, '">Ajouter cette pause</button>',
       '</div>', ajoutZone, '</div>']);
   }
@@ -512,7 +608,7 @@
   function renderAmenagementZone(jourId) {
     if (state.amenagementJourId !== jourId) return '';
     if (state.amenagementMsg) return h(['<div class="spme-banner spme-error">', esc(state.amenagementMsg), '</div>']);
-    if (!state.amenagementApercu || !state.amenagementCatalogue) return '<p class="spme-text">Chargement…</p>';
+    if (!state.amenagementApercu || !state.amenagementCatalogue) return '<p class="spme-text spme-attente">Chargement…</p>';
     var jour = (state.detail.jours || []).filter(function (j) { return j.id === jourId; })[0];
     var options = ['<option value="">Aucun (configuration standard)</option>'].concat(
       state.amenagementCatalogue.map(function (a) {
@@ -876,10 +972,10 @@
           '</div>',
           renderJourSupprZone(j.id),
           '<div class="spme-jour-row"><span>', j.nb_pauses > 0 ? (j.nb_pauses + ' pause(s)') : 'Aucune pause', '</span>',
-          '<button class="spme-btn spme-btn-pauses-toggle" data-jour-id="', j.id, '">Gérer les pauses</button></div>',
+          '<button class="spme-btn spme-btn-pauses-toggle" aria-expanded="', state.pausesJourId === j.id ? 'true' : 'false', '" data-jour-id="', j.id, '">Gérer les pauses</button></div>',
           renderPausesZone(j.id),
           '<div class="spme-jour-row"><span>Aménagement — ', esc(j.amenagement_nom || 'configuration standard'), '</span>',
-          '<button class="spme-btn spme-btn-amenagement-toggle" data-jour-id="', j.id, '">Modifier</button></div>',
+          '<button class="spme-btn spme-btn-amenagement-toggle" aria-expanded="', state.amenagementJourId === j.id ? 'true' : 'false', '" data-jour-id="', j.id, '">Modifier</button></div>',
           renderAmenagementZone(j.id)]) : '']);
     }).join('');
 
@@ -942,6 +1038,8 @@
 
     root.querySelectorAll('.spme-resa-row').forEach(function (row) {
       row.onclick = function () { ouvrirDetail(Number(row.getAttribute('data-id'))); };
+      // (2.7.15, RGAA 7.3) Une réservation ne s'ouvrait qu'à la souris.
+      row.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); row.click(); } };
     });
 
     var retour = root.querySelector('.spme-btn-retour');
@@ -1151,7 +1249,7 @@
     var id = state.detail.id;
     window.SresaEspaceClientCore.definirJourEffectif(id, jourId, valeur, { token: state.token, apiBase: apiBaseClient() })
       .then(function (r) {
-        if (r.ok) { ouvrirDetail(id); return; }
+        if (r.ok) { aDire = MODIFICATION_FAITE; ouvrirDetail(id); return; }
         state.erreur = r.message;
         render();
       });
@@ -1177,7 +1275,7 @@
     render();
     window.SresaEspaceClientCore.supprimerJour(id, jourId, { token: state.token, apiBase: apiBaseClient() })
       .then(function (r) {
-        if (r.ok) { state.jourSupprConfirm = null; ouvrirDetail(id); return; }
+        if (r.ok) { state.jourSupprConfirm = null; aDire = MODIFICATION_FAITE; ouvrirDetail(id); return; }
         state.jourSupprConfirm = { jourId: jourId, error: r.message };
         render();
       });
@@ -1210,13 +1308,14 @@
     var effectifEl = root.querySelector('.spme-pause-effectif[data-jour-id="' + jourId + '"]');
     var heurePause = heureEl ? heureEl.value : '';
     var nombrePersonnes = effectifEl ? Number(effectifEl.value) : NaN;
+    var formuleEl = root.querySelector('.spme-pause-formule[data-jour-id="' + jourId + '"]');
+    // Valeurs conservées le temps de l'aperçu (root.innerHTML est régénéré à chaque render()).
+    state._pauseAjoutValeurs = { jourId: jourId, formuleId: formuleEl ? Number(formuleEl.value) : null, heurePause: heurePause, nombrePersonnes: nombrePersonnes };
     if (!heurePause || !isFinite(nombrePersonnes) || nombrePersonnes < 1) {
       state.pauseAjoutConfirm = { error: "Renseignez l'heure et le nombre de personnes." };
       render();
       return;
     }
-    // Valeurs conservées le temps de l'aperçu (root.innerHTML est régénéré à chaque render()).
-    state._pauseAjoutValeurs = { jourId: jourId, heurePause: heurePause, nombrePersonnes: nombrePersonnes };
     window.SresaEspaceClientCore.apercuAjoutPause(state.detail.id, jourId, { token: state.token, apiBase: apiBaseClient() })
       .then(function (r) {
         state.pauseAjoutConfirm = r.ok ? { confirmingAjout: true, message: r.message } : { error: r.message };
@@ -1226,17 +1325,17 @@
 
   function doPauseAjoutConfirmer(jourId) {
     if (!coreDisponible() || !state.detail) return;
-    var formuleEl = root.querySelector('.spme-pause-formule[data-jour-id="' + jourId + '"]');
     var v = state._pauseAjoutValeurs || {};
     state.pauseAjoutConfirm = { ajoutEnCours: true };
     render();
     window.SresaEspaceClientCore.ajouterPause(state.detail.id, jourId, {
-      formuleId: formuleEl ? Number(formuleEl.value) : null, heurePause: v.heurePause, nombrePersonnes: v.nombrePersonnes,
+      formuleId: v.formuleId, heurePause: v.heurePause, nombrePersonnes: v.nombrePersonnes,
     }, { token: state.token, apiBase: apiBaseClient() }).then(function (r) {
       if (r.ok) {
         state.pauseAjoutConfirm = null;
         var id = state.detail.id;
-        ouvrirDetail(id).then(function () { doTogglePauses(jourId); });
+        aDire = MODIFICATION_FAITE; rouverture = true;
+          ouvrirDetail(id).then(function () { rouverture = false; doTogglePauses(jourId); });
         return;
       }
       state.pauseAjoutConfirm = { error: r.message };
@@ -1266,7 +1365,8 @@
         if (r.ok) {
           state.pauseRetraitConfirm = null;
           var id = state.detail.id;
-          ouvrirDetail(id).then(function () { doTogglePauses(jourId); });
+          aDire = MODIFICATION_FAITE; rouverture = true;
+          ouvrirDetail(id).then(function () { rouverture = false; doTogglePauses(jourId); });
           return;
         }
         state.pauseRetraitConfirm = { pauseId: pauseId, error: r.message };
@@ -1301,7 +1401,8 @@
       .then(function (r) {
         if (r.ok) {
           var id = state.detail.id;
-          ouvrirDetail(id).then(function () { doToggleAmenagement(jourId); });
+          aDire = MODIFICATION_FAITE; rouverture = true;
+          ouvrirDetail(id).then(function () { rouverture = false; doToggleAmenagement(jourId); });
           return;
         }
         state.amenagementMsg = r.message;

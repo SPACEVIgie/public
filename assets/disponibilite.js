@@ -22,6 +22,7 @@
   // TITRE_DATE_CHOISIE est PROVISOIRE (« Disponible le » est envisagé) : c'est le SEUL endroit à changer.
   var TITRE_PROCHAINE = 'Prochaine disponibilité';
   var TITRE_DATE_CHOISIE = 'Date choisie';
+  var AUCUNE_DISPO = 'Aucune disponibilité trouvée pour le moment.';
 
   function api(path, opts) {
     opts = opts || {};
@@ -192,13 +193,71 @@
 
     // (2.7.12) render() réécrit le bloc : le champ actif retrouve le focus, sinon le clavier repart du
     // haut de la page à chaque changement (même règle que dans le tunnel).
+    // (2.7.15) Un geste qui change de vue nomme sa cible (allerA) ; un élément absent ou grisé le temps
+    // d'un chargement est retrouvé au rendu suivant. Rien ne bouge tant que le visiteur n'a rien fait ici.
+    var visiteurActif = false, enAttente = null;
+    ['click', 'keydown', 'change'].forEach(function (t) { root.addEventListener(t, function () { visiteurActif = true; }, true); });
+    function allerA(nom) { enAttente = idc + nom; }
     function render() {
       var actif = document.activeElement;
-      var id = actif && actif.id && actif.id.indexOf(idc) === 0 ? actif.id : null;
+      var id = null;
+      if (actif && actif.id && actif.id.indexOf(idc) === 0) id = enAttente || actif.id;
+      else if (!actif || actif === document.body || root.contains(actif)) id = enAttente;
       dessiner();
-      var suivant = id ? document.getElementById(id) : null;
-      if (suivant) suivant.focus({ preventScroll: true });
+      enAttente = null;
+      if (id && visiteurActif) {
+        var suivant = document.getElementById(id);
+        if (!suivant && !state.loading && !state.calLoading) suivant = root.querySelector('.spd-cal-titre, .spd-btn-autre');
+        if (suivant && !suivant.disabled) suivant.focus({ preventScroll: true });
+        else enAttente = id;
+      }
+      annoncer();
     }
+
+    // (2.7.15, RGAA 7.5) Résultat dit aux lecteurs d'écran, après un geste du visiteur seulement (rien au
+    // chargement de la page). Vidée pendant la recherche : un résultat identique est donc redit.
+    var zone = document.createElement('div');
+    zone.className = 'spd-annonce';
+    zone.setAttribute('aria-live', 'polite');
+    zone.setAttribute('aria-atomic', 'true');
+    root.parentNode.insertBefore(zone, root.nextSibling);
+    var attenteAnnonce = null, dernierDit = '';
+    function texteAnnonce() {
+      if (state.vue === 'calendrier') {
+        var jours = state.calCache[state.calMois];
+        if (jours) {
+          var n = jours.filter(function (j) { return j.disponible; }).length;
+          return titreDuMois() + ' : ' + (n === 0 ? 'aucun jour disponible.' : n + (n === 1 ? ' jour disponible.' : ' jours disponibles.'));
+        }
+        return state.calLoading ? '' : (state.calError || '');
+      }
+      if (state.loading) return '';
+      if (state.error) return state.error;
+      if (state.unite === 'heure' && !(state.heureDebut && state.heureFin)) return '';
+      if (state.resultat && state.resultat.date) {
+        var tarif = root.querySelector('.spd-result-tarif');
+        return titreResultat(state.resultat) + ' : ' + formatDateFr(state.resultat.date) + '.'
+          + (tarif ? ' ' + Array.prototype.map.call(tarif.children, function (x) { return x.textContent; }).join(', ') + '.' : '');
+      }
+      return state.resultat ? (state.resultat.message || AUCUNE_DISPO) : '';
+    }
+    function annoncer() {
+      if (!visiteurActif) return;
+      var texte = texteAnnonce();
+      if (texte === dernierDit) return;
+      dernierDit = texte;
+      clearTimeout(attenteAnnonce);
+      if (!texte) { zone.textContent = ''; return; }
+      // Le focus vient peut-être de bouger : l'annonce part juste après sa lecture.
+      attenteAnnonce = setTimeout(function () { zone.textContent = texte; }, 200);
+    }
+    // (C1d) TITRE_DATE_CHOISIE seulement si la date AFFICHÉE est bien celle que le visiteur a choisie.
+    // Si elle n'a plus de créneau, le serveur rend la date libre suivante : c'est alors une date
+    // trouvée, pas choisie, et le titre reste TITRE_PROCHAINE.
+    function titreResultat(r) {
+      return (state.dateChoisie && r.date === state.dateChoisie) ? TITRE_DATE_CHOISIE : TITRE_PROCHAINE;
+    }
+    function titreDuMois() { return MOIS[Number(state.calMois.slice(5, 7)) - 1] + ' ' + state.calMois.slice(0, 4); }
 
     function dessiner() {
       if (state.vue === 'calendrier') {
@@ -227,13 +286,10 @@
       } else if (state.resultat && state.resultat.date) {
         var r = state.resultat;
         var reserverHref = tunnelUrl ? construireLienTunnel(tunnelUrl, r) : null;
-        // (C1d) TITRE_DATE_CHOISIE seulement si la date AFFICHÉE est bien celle que le visiteur a choisie.
-        // Si elle n'a plus de créneau, le serveur rend la date libre suivante : c'est alors une date
-        // trouvée, pas choisie, et le titre reste TITRE_PROCHAINE.
-        var titre = (state.dateChoisie && r.date === state.dateChoisie) ? TITRE_DATE_CHOISIE : TITRE_PROCHAINE;
+        var titre = titreResultat(r);
         resultHtml = h(['<div class="spd-result">',
           '<div class="spd-result-label">', esc(titre), '</div>',
-          '<div class="spd-result-date">', esc(formatDateFr(r.date)), '</div>',
+          '<div class="spd-result-date" id="', idc, 'date" tabindex="-1">', esc(formatDateFr(r.date)), '</div>',
           tarifHtml(r.tarif),
           '<div class="spd-actions">',
           reserverHref
@@ -241,11 +297,11 @@
             : '<span class="spd-hint">Réservation : voir la page de réservation du site.</span>',
           // (C1d) Une date est affichée : le lien propose d'en « choisir une autre ». Sans date trouvée
           // (branche suivante), il n'y a rien à remplacer : le lien y garde « Voir un calendrier ».
-          '<button type="button" class="spd-btn spd-ghost spd-btn-autre">Choisir une autre date →</button>',
+          '<button type="button" id="', idc, 'autre" class="spd-btn spd-ghost spd-btn-autre">Choisir une autre date →</button>',
           '</div></div>']);
       } else if (state.resultat) {
-        resultHtml = h(['<div class="spd-banner spd-info">', esc(state.resultat.message || 'Aucune disponibilité trouvée pour le moment.'), '</div>',
-          '<div class="spd-actions"><button type="button" class="spd-btn spd-ghost spd-btn-autre">Voir un calendrier →</button></div>']);
+        resultHtml = h(['<div class="spd-banner spd-info">', esc(state.resultat.message || AUCUNE_DISPO), '</div>',
+          '<div class="spd-actions"><button type="button" id="', idc, 'autre" class="spd-btn spd-ghost spd-btn-autre">Voir un calendrier →</button></div>']);
       }
 
       root.innerHTML = h(['<div class="spd-card">', champDuree(), demiField, heureFields, resultHtml, '</div>']);
@@ -351,6 +407,7 @@
     // jour par jour.
     function ouvrirCalendrier() {
       state.vue = 'calendrier';
+      allerA('mois');
       var base = (state.resultat && state.resultat.date) ? state.resultat.date : todayIsoApprox();
       state.calMoisMin = todayIsoApprox().slice(0, 7);
       state.calMois = base.slice(0, 7);
@@ -397,18 +454,15 @@
       } else {
         corps = '';
       }
-      var y = state.calMois.slice(0, 4);
-      var m = Number(state.calMois.slice(5, 7));
-      var titreMois = MOIS[m - 1] + ' ' + y;
       var precDesactive = state.calMois <= state.calMoisMin;
 
       return h(['<div class="spd-cal">',
         '<button type="button" class="spd-cal-retour">← Retour</button>',
         '<div class="spd-cal-sous-titre">', esc(LIBELLES_UNITE[state.unite] || state.unite), '</div>',
         '<div class="spd-cal-mois-nav">',
-        '<button type="button" class="spd-cal-nav spd-cal-prec"', precDesactive ? ' disabled' : '', ' aria-label="Mois précédent">‹</button>',
-        '<span class="spd-cal-titre">', esc(titreMois), '</span>',
-        '<button type="button" class="spd-cal-nav spd-cal-suiv" aria-label="Mois suivant">›</button>',
+        '<button type="button" id="', idc, 'prec" class="spd-cal-nav spd-cal-prec"', precDesactive ? ' disabled' : '', ' aria-label="Mois précédent">‹</button>',
+        '<span class="spd-cal-titre" id="', idc, 'mois" tabindex="-1">', esc(titreDuMois()), '</span>',
+        '<button type="button" id="', idc, 'suiv" class="spd-cal-nav spd-cal-suiv" aria-label="Mois suivant">›</button>',
         '</div>',
         corps,
         '<div class="spd-cal-legende"><span class="spd-cal-puce spd-cal-puce-dispo"></span>disponible',
@@ -427,7 +481,7 @@
       jours.forEach(function (j) {
         var num = Number(j.date.slice(8, 10));
         if (j.disponible) {
-          cells.push(h(['<button type="button" class="spd-cal-cell spd-cal-dispo" data-date="', j.date, '">', num, '</button>']));
+          cells.push(h(['<button type="button" class="spd-cal-cell spd-cal-dispo" data-date="', j.date, '" aria-label="', esc(formatDateFr(j.date)), '">', num, '</button>']));
         } else {
           cells.push(h(['<span class="spd-cal-cell spd-cal-indispo">', num, '</span>']));
         }
@@ -438,7 +492,7 @@
 
     function bindCalendrier() {
       var retour = root.querySelector('.spd-cal-retour');
-      if (retour) retour.onclick = function () { state.vue = 'resultat'; render(); };
+      if (retour) retour.onclick = function () { state.vue = 'resultat'; allerA('autre'); render(); };
       var prec = root.querySelector('.spd-cal-prec');
       if (prec) prec.onclick = function () { if (prec.disabled) return; state.calMois = moisDecale(state.calMois, -1); render(); chargerMois(state.calMois); };
       var suiv = root.querySelector('.spd-cal-suiv');
@@ -447,6 +501,7 @@
         btn.onclick = function () {
           var dateIso = btn.getAttribute('data-date');
           state.vue = 'resultat';
+          allerA('date');
           // Ré-appelle /prochaine-disponibilite juste avant la date choisie : elle est déjà connue
           // libre (le calendrier vient de le dire), on RETROUVE son détail complet (tarif, bornes)
           // via le MÊME endpoint plutôt que d'improviser un second calcul côté widget (§4.3).

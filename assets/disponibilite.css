@@ -27,6 +27,8 @@
   background: var(--spd-alert-bg); color: var(--spd-alert); font-size: 13px;
 }
 
+/* (2.7.15) Lu par les lecteurs d'écran, jamais affiché. */
+.spd-annonce { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 .spd-loading { text-align: center; padding: var(--sresa-espace-20, 20px); color: var(--spd-text-soft); font-size: 13.5px; }
 
 .spd-card {
