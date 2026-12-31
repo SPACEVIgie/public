@@ -127,6 +127,25 @@ const ECRANS = [
     s.step = 3; s.optionsCatalogue = cat; m.prise.render();
     dit(m.annonce() === 'Étape 3 sur 5 : Options', 'autre étape : pas de résultat', m.annonce());
   }
+  { // (2.7.20) remplissage automatique, groupes de choix nommés, liens des fiches
+    const ecran = (prep) => { const m = monter({ racine }); base(m.prise.state); prep(m.prise.state); m.prise.render(); return m.root.innerHTML; };
+    const auto = (html) => [...html.matchAll(/<input[^>]* id="(spr-c-[a-z]+)"[^>]*>/g)].map((x) => x[1].slice(6) + '=' + ((/ autocomplete="([^"]*)"/.exec(x[0]) || [])[1] || '-')).sort().join(' ');
+    const contact = (type) => ecran((s) => { s.step = 4; s.optionsPaiement = {}; s.contact.type = type; });
+    const pro = contact('professionnel'), part = contact('particulier');
+    dit(auto(pro) === 'adresse=address-line1 email=email nom=name raison=organization siret=- telephone=tel', 'professionnel : remplissage automatique', auto(pro));
+    dit(auto(part) === 'email=email raison=name telephone=tel', 'particulier : remplissage automatique', auto(part));
+    // Tout bouton radio est dans un groupe nommé : le groupe ouvert juste avant lui est du bon nom.
+    const groupe = (html, nom) => { const i = html.indexOf('name="' + nom + '"'); const g = html.slice(0, i).match(/<div[^>]*role="radiogroup"[^>]*>/g); return i > 0 && g ? (/ aria-label="([^"]*)"/.exec(g[g.length - 1]) || [])[1] : null; };
+    dit(groupe(pro, 'spr-mode') === 'Mode de paiement', 'mode de paiement : groupe nommé', groupe(pro, 'spr-mode'));
+    const salles = (type, repli) => ecran((s) => { s.step = 2; s.search.typeReservation = type; s.disponibilite = Object.assign({}, dispo, { type_repli: repli, espaces: [
+      Object.assign({}, salle, { nom: 'L\'ANSE "B"', url_fiche_site: 'https://s-pace.fr/a/' }), Object.assign({}, salle, { id: 4, nom: 'OSLO', url_fiche_site: 'https://s-pace.fr/b/' })] }); });
+    const liens = (html) => [...html.matchAll(/<a class="spr-room-fiche"[^>]* aria-label="([^"]*)">([^<]*)</g)].map((x) => x[1] + '|' + x[2]).join(' ; ');
+    const attendus = (t) => t + ' L&#39;ANSE &quot;B&quot;|' + t + ' ; ' + t + ' OSLO|' + t;
+    dit(groupe(salles('salle_reunion'), 'spr-espace') === 'Choisissez votre espace', 'choix de l\'espace : groupe nommé');
+    for (const [t, r, texte] of [['salle_reunion', null, 'Voir la salle ↗'], ['bureau', null, 'Voir le bureau ↗'], ['salle_reunion', 'bureau', 'Voir le bureau ↗'], ['bureau', 'salle_reunion', 'Voir la salle ↗']]) {
+      const vu = liens(salles(t, r)); dit(vu === attendus(texte), 'fiche, ' + t + (r ? ' puis repli ' + r : '') + ' : « ' + texte + ' » et le nom', vu);
+    }
+  }
   { // (2.7.17) plateaux repas : proposés, envoyés et facturés aux seules dates qui couvrent 12:30
     const catR = { amenagements: [], pauses: [], restauration: [{ id: 3, prix_ht: 10, taux_tva: 10, unite_facturation: 'par_personne' }] };
     const essai = (prep, nb) => {

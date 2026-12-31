@@ -70,6 +70,9 @@
     periodeDate: 'Période ({date})',
     etape: 'Étape {n} sur 5 : {nom}',
     // (2.7.14) Résultat de la recherche, dit avec l'étape Salle.
+    // (2.7.20) Noms des groupes de boutons radio, sans intitulé visible à relier.
+    choixEspace: 'Choisissez votre espace',
+    modePaiement: 'Mode de paiement',
     unEspace: '1 espace disponible.',
     espaces: '{n} espaces disponibles.',
     aucunEspace: 'Aucune disponibilité. Essayez une autre date, ou laissez-nous vos coordonnées.',
@@ -1439,13 +1442,15 @@
     var repliBanner = d.type_repli
       ? h(['<div class="spr-banner spr-info">', esc(texteRepli(d)), '</div>'])
       : '';
+    // (2.7.20) Le lien dit le type proposé, et porte le nom de l'espace : sans lui, tous ont le même nom.
+    var texteFiche = (d.type_repli || state.search.typeReservation) === 'bureau' ? 'Voir le bureau ↗' : 'Voir la salle ↗';
     var roomsHtml = d.espaces.map(function (e) {
       var sel = state.selectedEspaceId === e.id;
       // §17.11 — lien « Voir la salle » (nouvel onglet), affiché seulement si la fiche est
       // renseignée (sinon rien : pas de lien mort). Placé HORS du <label> pour que le clic
       // ouvre la fiche sans sélectionner la salle ni détourner du parcours.
       var ficheLink = e.url_fiche_site
-        ? h(['<a class="spr-room-fiche" href="', esc(e.url_fiche_site), '" target="_blank" rel="noopener noreferrer">Voir la salle ↗</a>'])
+        ? h(['<a class="spr-room-fiche" href="', esc(e.url_fiche_site), '" target="_blank" rel="noopener noreferrer" aria-label="', esc(texteFiche + ' ' + e.nom), '">', texteFiche, '</a>'])
         : '';
       // Surclassement : la salle est plus grande que le besoin. On le SIGNALE clairement (le client
       // doit comprendre qu'on lui propose plus grand) — et son tarif propre, plus élevé, est affiché
@@ -1546,7 +1551,7 @@
       renderNanrRefusHtml(),
       nanrNoticeHtml,
       renderCodePromoBox(),
-      roomsHtml,
+      '<div role="radiogroup" aria-label="', esc(SPR_A11Y.choixEspace), '">', roomsHtml, '</div>',
       recapSel,
       '<div class="spr-actions">',
       '<button class="spr-btn" id="spr-btn-retour1">← Retour</button>',
@@ -1937,7 +1942,7 @@
     return h(['<div class="spr-card">',
       '<div class="spr-title" role="heading" aria-level="2">Paiement &amp; coordonnées</div>',
       identifBlock,
-      '<div class="spr-payment-choice">', paymentHtml, '</div>',
+      '<div class="spr-payment-choice" role="radiogroup" aria-label="', esc(SPR_A11Y.modePaiement), '">', paymentHtml, '</div>',
       indispoNote,
       contactHtml,
       siretConnuBloquant ? '' : renderHorairesAnticipes(),
@@ -2127,8 +2132,8 @@
     if (state.contact.type === 'particulier') {
       return h(['<div class="spr-contact-nouveau">', typeHtml,
         '<div class="spr-grid-2">',
-        '<div class="spr-field"><label for="spr-c-raison">Nom complet *</label><input type="text" id="spr-c-raison" required value="', esc(state.contact.raison_sociale), '"></div>',
-        '<div class="spr-field"><label for="spr-c-telephone">Téléphone *</label><input type="tel" id="spr-c-telephone" required value="', esc(state.contact.telephone), '"></div>',
+        '<div class="spr-field"><label for="spr-c-raison">Nom complet *</label><input type="text" id="spr-c-raison" required autocomplete="name" value="', esc(state.contact.raison_sociale), '"></div>',
+        '<div class="spr-field"><label for="spr-c-telephone">Téléphone *</label><input type="tel" id="spr-c-telephone" required autocomplete="tel" value="', esc(state.contact.telephone), '"></div>',
         '</div>',
         '<div class="spr-field"><label for="spr-c-email">Email *</label><input type="email" id="spr-c-email" required autocomplete="email" value="', esc(state.contact.email), '"></div>',
         '</div>']);
@@ -2184,15 +2189,15 @@
       '<button class="spr-btn" id="spr-btn-siret-lookup"', state.siretLookupLoading ? ' disabled' : '', '>Remplir depuis le SIRET</button></div>',
       siretHint,
       '</div>',
-      '<div class="spr-field"><label for="spr-c-nom">Nom du contact *</label><input type="text" id="spr-c-nom" required value="', esc(state.contact.nom), '"></div>',
+      '<div class="spr-field"><label for="spr-c-nom">Nom du contact *</label><input type="text" id="spr-c-nom" required autocomplete="name" value="', esc(state.contact.nom), '"></div>',
       '</div>',
       '<div class="spr-grid-2">',
-      '<div class="spr-field"><label for="spr-c-raison">Raison sociale *</label><input type="text" id="spr-c-raison" required value="', esc(state.contact.raison_sociale), '"></div>',
-      '<div class="spr-field"><label for="spr-c-adresse">Adresse de facturation *</label><input type="text" id="spr-c-adresse" required value="', esc(state.contact.adresse_facturation), '"></div>',
+      '<div class="spr-field"><label for="spr-c-raison">Raison sociale *</label><input type="text" id="spr-c-raison" required autocomplete="organization" value="', esc(state.contact.raison_sociale), '"></div>',
+      '<div class="spr-field"><label for="spr-c-adresse">Adresse de facturation *</label><input type="text" id="spr-c-adresse" required autocomplete="address-line1" value="', esc(state.contact.adresse_facturation), '"></div>',
       '</div>',
       '<div class="spr-grid-2">',
       '<div class="spr-field"><label for="spr-c-email">Email *</label><input type="email" id="spr-c-email" required autocomplete="email" value="', esc(state.contact.email), '"></div>',
-      '<div class="spr-field"><label for="spr-c-telephone">Téléphone *</label><input type="tel" id="spr-c-telephone" required value="', esc(state.contact.telephone), '"></div>',
+      '<div class="spr-field"><label for="spr-c-telephone">Téléphone *</label><input type="tel" id="spr-c-telephone" required autocomplete="tel" value="', esc(state.contact.telephone), '"></div>',
       '</div>',
       '</div>']);
   }
