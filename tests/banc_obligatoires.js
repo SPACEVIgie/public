@@ -127,6 +127,11 @@ const ECRANS = [
     s.step = 3; s.optionsCatalogue = cat; m.prise.render();
     dit(m.annonce() === 'Étape 3 sur 5 : Options', 'autre étape : pas de résultat', m.annonce());
   }
+  { // (2.7.22) « mon espace » : la demande d'annulation ne part qu'après « Oui »
+    const src = fs.readFileSync(path.join(racine, 'assets', 'mon-espace.js'), 'utf8');
+    dit((src.match(/doAnnuler\b/g) || []).length === 2 && /btnAnnulerOui\.onclick = doAnnuler;/.test(src), 'annulation : envoyée par le seul bouton « Oui »');
+    dit(/annulationConfirm !== 'question'\) return;/.test(src), 'annulation : rien ne part sans la question');
+  }
   { // (2.7.20) remplissage automatique, groupes de choix nommés, liens des fiches
     const ecran = (prep) => { const m = monter({ racine }); base(m.prise.state); prep(m.prise.state); m.prise.render(); return m.root.innerHTML; };
     const auto = (html) => [...html.matchAll(/<input[^>]* id="(spr-c-[a-z]+)"[^>]*>/g)].map((x) => x[1].slice(6) + '=' + ((/ autocomplete="([^"]*)"/.exec(x[0]) || [])[1] || '-')).sort().join(' ');

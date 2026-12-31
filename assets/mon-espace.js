@@ -110,6 +110,9 @@
     detail: null,
     annulationMotif: '',
     annulationEnvoyee: null, // { palier } après succès
+    annulationConfirm: null, // (2.7.22) null | 'question' | 'envoi' : la demande ne part qu'après « Oui »
+    annulationErreur: null,
+    effectifRefus: null, // (2.7.22) { jourId, texte } : effectif refusé, dit à côté de son champ
     // (30/08) un seul geste jour à la fois affiché en confirmation deux-temps inline (même patron
     // que annulationMotif/annulationEnvoyee ci-dessus, jamais de modale) :
     // { jourId, loading:true } | { jourId, confirmingDelete:true, libelleHtml } | { jourId, deleting:true } | { jourId, error }
@@ -144,6 +147,38 @@
           return data;
         });
       });
+  }
+
+  // (2.7.22, RGAA 11.10) Champs refusés : un message par champ, relié par aria-describedby.
+  var NOMBRE_ATTENDU = 'Indiquez un nombre de personnes, par exemple 10.';
+  var HEURE_ATTENDUE = 'Indiquez l\'heure de la pause, par exemple 10:30.';
+  // Le texte saisi → un entier au moins égal à `min`, ou null. Un champ vide n'est pas un zéro.
+  function lireNombre(texte, min) {
+    var t = String(texte == null ? '' : texte).trim();
+    return /^[0-9]{1,6}$/.test(t) && Number(t) >= min ? Number(t) : null;
+  }
+  function attrsRefus(refuse, idMessage) {
+    return refuse ? ' aria-invalid="true" aria-describedby="' + idMessage + '"' : '';
+  }
+  function messageRefus(refuse, idMessage, texte) {
+    return refuse ? h(['<div class="spme-banner spme-error spme-champ-refus" id="', idMessage, '">', esc(texte), '</div>']) : '';
+  }
+  // Après render() : la marque et le message partent dès que la valeur convient ; `oublier` met l'état à jour.
+  function leverALaSaisie(champ, valide, oublier) {
+    if (!champ || !champ.getAttribute('aria-invalid')) return;
+    champ.addEventListener('input', function () {
+      if (!valide(champ.value) || !champ.getAttribute('aria-invalid')) return;
+      var message = document.getElementById(champ.getAttribute('aria-describedby'));
+      champ.removeAttribute('aria-invalid');
+      champ.removeAttribute('aria-describedby');
+      if (message) message.parentNode.removeChild(message);
+      oublier();
+    });
+  }
+  // Une seule question à la fois à l'écran : en ouvrir une referme les autres.
+  function fermerQuestions() {
+    state.annulationConfirm = null; state.annulationErreur = null; state.effectifRefus = null;
+    state.jourSupprConfirm = null; state.pauseAjoutConfirm = null; state.pauseRetraitConfirm = null;
   }
 
   function withToken(path) {
@@ -333,7 +368,7 @@
     if (!cible && state.annulationEnvoyee && /spme-btn-annuler/.test(avant)) cible = root.querySelector('.spme-ok:last-child');
     // Une question (« Oui, supprimer ce jour ») vient d'apparaître : le focus va à son texte, jamais sur le
     // bouton qui valide. Une fois la question partie, il revient au bouton de départ.
-    var question = root.querySelector('.spme-annuler-box p');
+    var question = root.querySelector('.spme-annuler-box p:not(.spme-attente)');
     var cle = question ? question.textContent : null;
     if (cle && cle !== confirmationVue) { origine = origine || avant; cible = question; }
     confirmationVue = cle;
@@ -377,7 +412,7 @@
     if (state.vue === 'chargement') { if (vueDite === null) vueDite = 'chargement'; return; }
     var change = vueDite !== state.vue, premier = vueDite === null, dits = [];
     // Nouvel écran : son titre et ses messages de réussite ou d'erreur. Même écran : tout message neuf.
-    var messages = Array.prototype.map.call(root.querySelectorAll('.spme-banner, .spme-annuler-box p'), function (x) {
+    var messages = Array.prototype.map.call(root.querySelectorAll('.spme-banner, .spme-annuler-box p:not(.spme-attente)'), function (x) {
       return { texte: x.textContent, fort: /spme-(ok|error)/.test(x.className) };
     });
     if (change) dits.push(texteVue());
@@ -572,7 +607,7 @@
         }
       }
       var boutonRetrait = p.peut_retirer && !(rc && rc.pauseId === p.id)
-        ? h(['<button class="spme-btn spme-btn-danger spme-btn-pause-retrait" data-pause-id="', p.id, '" data-jour-id="', jourId, '">Retirer</button>'])
+        ? h(['<button class="spme-btn spme-btn-danger spme-btn-pause-retrait" data-pause-id="', p.id, '" data-jour-id="', jourId, '" aria-label="', esc('Retirer la pause de ' + String(p.heure_pause).slice(0, 5) + ', ' + p.formule_nom), '">Retirer</button>'])
         : (p.peut_retirer ? '' : '<span class="spme-sub">déjà réalisée</span>');
       return h(['<div class="spme-jour-row"><span>', esc(String(p.heure_pause).slice(0, 5)), ' — ', esc(p.formule_nom), ' (', p.nombre_personnes, ' pers.)</span>', boutonRetrait, '</div>', retraitZone]);
     }).join('') || '<p class="spme-text">Aucune pause sur ce jour.</p>';
@@ -580,12 +615,14 @@
     // (2.7.15) La question « Oui, ajouter cette pause » réécrit le formulaire : la saisie y est remise.
     // Sans cela, la liste revenait à la première formule, et c'est elle qui était ajoutée.
     var saisie = state.pauseAjoutConfirm && state._pauseAjoutValeurs && state._pauseAjoutValeurs.jourId === jourId ? state._pauseAjoutValeurs : null;
+    var refus = (state.pauseAjoutConfirm && state.pauseAjoutConfirm.refus) || {};
     var formules = state.formulesPause || [];
     var options = formules.map(function (f) { return h(['<option value="', f.id, '"', saisie && String(saisie.formuleId) === String(f.id) ? ' selected' : '', '>', esc(f.nom), '</option>']); }).join('');
     var ajoutZone = '';
     var ac = state.pauseAjoutConfirm;
     if (ac) {
-      if (ac.ajoutEnCours) ajoutZone = '<p class="spme-text spme-attente">Ajout…</p>';
+      if (ac.refus) ajoutZone = '';
+      else if (ac.ajoutEnCours) ajoutZone = '<p class="spme-text spme-attente">Ajout…</p>';
       else if (ac.error) ajoutZone = h(['<div class="spme-banner spme-error">', esc(ac.error), '</div>']);
       else if (ac.confirmingAjout) {
         ajoutZone = h(['<div class="spme-annuler-box">',
@@ -597,10 +634,18 @@
     }
     return h(['<div class="spme-jours-gestion">', lignes,
       '<div class="spme-identify-title" style="margin-top:10px;">Ajouter une pause</div>',
-      '<select class="spme-select spme-pause-formule" aria-label="Formule de la pause" data-jour-id="', jourId, '">', options, '</select>',
-      '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">',
-      '<input type="time" class="spme-pause-heure" aria-label="Heure de la pause" data-jour-id="', jourId, '" value="', saisie ? esc(saisie.heurePause) : '10:30', '">',
-      '<input type="number" min="1" class="spme-effectif-input spme-pause-effectif" aria-label="Effectif de la pause" data-jour-id="', jourId, '" value="', saisie && saisie.nombrePersonnes ? esc(saisie.nombrePersonnes) : '', '" placeholder="Effectif">',
+      // (2.7.22, RGAA 11.1) Étiquettes visibles : les champs n'avaient qu'un nom caché, et « Effectif » était coupé.
+      '<label class="spme-etiquette" for="spme-pause-formule-', jourId, '">Formule</label>',
+      '<select class="spme-select spme-pause-formule" id="spme-pause-formule-', jourId, '" data-jour-id="', jourId, '">', options, '</select>',
+      '<div class="spme-pause-champs">',
+      '<div class="spme-champ"><label class="spme-etiquette" for="spme-pause-heure-', jourId, '">Heure</label>',
+      '<input type="time" class="spme-pause-heure" id="spme-pause-heure-', jourId, '" data-jour-id="', jourId, '"', attrsRefus(refus.heure, 'spme-pause-heure-refus'), ' value="', saisie ? esc(saisie.heurePause) : '10:30', '"></div>',
+      '<div class="spme-champ"><label class="spme-etiquette" for="spme-pause-effectif-', jourId, '">Nombre de personnes</label>',
+      '<input type="number" min="1" class="spme-effectif-input spme-pause-effectif" id="spme-pause-effectif-', jourId, '" data-jour-id="', jourId, '"', attrsRefus(refus.effectif, 'spme-pause-effectif-refus'), ' value="', saisie ? esc(saisie.effectifTexte) : '', '"></div>',
+      '</div>',
+      messageRefus(refus.heure, 'spme-pause-heure-refus', HEURE_ATTENDUE),
+      messageRefus(refus.effectif, 'spme-pause-effectif-refus', NOMBRE_ATTENDU),
+      '<div>',
       '<button class="spme-btn spme-btn-pause-ajout-demander" data-jour-id="', jourId, '">Ajouter cette pause</button>',
       '</div>', ajoutZone, '</div>']);
   }
@@ -622,7 +667,7 @@
     return h(['<div class="spme-jours-gestion">', avert,
       '<label class="spme-identify-title" for="spme-amenagement-', jourId, '">Aménagement de la salle</label>',
       '<select class="spme-select spme-amenagement-select" id="spme-amenagement-', jourId, '" data-jour-id="', jourId, '">', options, '</select>',
-      '<button class="spme-btn spme-btn-amenagement-maj" data-jour-id="', jourId, '" style="margin-top:8px;">Mettre à jour</button>',
+      '<button class="spme-btn spme-btn-amenagement-maj" data-jour-id="', jourId, '" aria-label="', esc('Mettre à jour l\'aménagement' + (jour ? ' du ' + formatDateFr(jour.date_jour) : '')), '" style="margin-top:8px;">Mettre à jour</button>',
       '</div>']);
   }
 
@@ -878,17 +923,17 @@
     var bouton = h(['<button type="button" class="spme-btn spme-btn-agenda" aria-expanded="', state.agendaOuvert ? 'true' : 'false', '"',
       state.agendaChargement ? ' disabled' : '', '>', state.agendaChargement ? 'Préparation…' : 'Ajouter à mon agenda', '</button>']);
     if (!state.agendaOuvert) return h(['<div class="spme-agenda">', bouton, '</div>']);
-    function lienExterne(href, genre, libelle) {
-      return h(['<a class="spme-btn spme-agenda-lien" data-agenda="', genre, '" href="', esc(href), '" target="_blank" rel="noopener noreferrer">', libelle, '</a>']);
+    function lienExterne(href, genre, libelle, date) {
+      return h(['<a class="spme-btn spme-agenda-lien" data-agenda="', genre, '" href="', esc(href), '" target="_blank" rel="noopener noreferrer" aria-label="', esc(libelle + ', ' + date), '">', libelle, '</a>']);
     }
     var lignes = liste.map(function (e) {
       var quand = e.bornes ? (e.bornes.debut + '–' + e.bornes.fin) : (e.creneau || 'Journée entière');
       return h(['<div class="spme-agenda-jour" data-jour="', e.iso, '">',
         '<div class="spme-agenda-date">', esc(formatDateFr(e.iso)), ' — ', esc(quand), '</div>',
         '<div class="spme-agenda-liens">',
-        '<a class="spme-btn spme-agenda-lien" data-agenda="ics" href="', esc(lienIcs(d, [e])), '" download="', esc(nomIcs(d, [e])), '" type="text/calendar">Fichier .ics</a>',
-        lienExterne(lienGoogle(d, e), 'google', 'Google Agenda'),
-        lienExterne(lienOutlook(d, e, OUTLOOK_PRO), 'outlook', 'Outlook'),
+        '<a class="spme-btn spme-agenda-lien" data-agenda="ics" href="', esc(lienIcs(d, [e])), '" download="', esc(nomIcs(d, [e])), '" type="text/calendar" aria-label="', esc('Fichier .ics, ' + formatDateFr(e.iso)), '">Fichier .ics</a>',
+        lienExterne(lienGoogle(d, e), 'google', 'Google Agenda', formatDateFr(e.iso)),
+        lienExterne(lienOutlook(d, e, OUTLOOK_PRO), 'outlook', 'Outlook', formatDateFr(e.iso)),
         '</div></div>']);
     }).join('');
     var tous = liste.length > 1 ? h(['<div class="spme-agenda-jour spme-agenda-tous">',
@@ -922,6 +967,36 @@
       render();
     };
     api('/tunnel/creneaux').then(fini, function () { fini(null); });
+  }
+
+  // (2.7.22) La réservation et ce que l'annulation coûte ou rend, AVANT l'envoi. Les montants viennent du
+  // serveur (`annulation_apercu`, GET /client/reservations/:id), les mêmes que sur la page de S-RESA :
+  // rien n'est calculé ici. Aperçu absent ou illisible : l'écran dit que l'équipe calculera.
+  function questionAnnulation(d) {
+    var dates = (d.jours || []).map(function (j) { return String(j.date_jour || '').slice(0, 10); }).filter(Boolean).sort();
+    var periode = formatPeriode({ premier_jour: dates[0], dernier_jour: dates[dates.length - 1], nb_jours: dates.length });
+    var quoi = [d.espace_nom, d.numero_devis || ('#' + d.id), periode].filter(Boolean).join(', ');
+    return 'Demander l\'annulation de cette réservation (' + quoi + ') ? ' + remboursementPrevu(d);
+  }
+  function remboursementPrevu(d) {
+    var a = d.annulation_apercu;
+    if (d.mode_paiement === 'gratuit' || (a && a.gratuite)) return 'Cette réservation est gratuite : rien ne vous sera facturé.';
+    var inconnu = 'Notre équipe calculera le remboursement éventuel.';
+    if (!a || typeof a.pourcentage_rembourse !== 'number') return inconnu;
+    var facture = eurosFr(a.montant_facture, 'TTC'), rendu = eurosFr(a.montant_rembourse, 'TTC');
+    if (!facture || !rendu) return inconnu;
+    if (a.non_remboursable) return 'Tarif non remboursable : aucun remboursement prévu, ' + facture + ' restent facturés.';
+    if (a.pourcentage_rembourse <= 0) return 'Aucun remboursement prévu à ce délai : ' + facture + ' restent facturés.';
+    // Le pourcentage est celui de la SALLE : une option pas encore commandée est rendue en entier, une option
+    // déjà commandée reste due (même décomposition que pour la suppression d'un jour).
+    var o = a.options || {};
+    var engagees = Number(o.engagees) > 0, inconnues = Number(o.indeterminees) > 0;
+    if (a.pourcentage_rembourse >= 100 && !engagees && !inconnues) return 'Remboursement ou recrédit prévu : la totalité, ' + rendu + '. Rien ne sera facturé.';
+    return 'Remboursement ou recrédit prévu : ' + rendu + ' (salle : ' + String(a.pourcentage_rembourse).replace('.', ',') + ' % remboursés'
+      + (Number(o.non_engagees) > 0 ? ' ; options : ' + eurosFr(Number(o.non_engagees), 'TTC') + ' rendues' : '') + ').'
+      + (Number(a.montant_facture) > 0 ? ' ' + facture + ' restent facturés.' : '')
+      + (engagees ? ' ' + eurosFr(Number(o.engagees), 'TTC') + ' d\'options déjà commandées restent dues.' : '')
+      + (inconnues ? ' ' + eurosFr(Number(o.indeterminees), 'TTC') + ' d\'autres options seront examinées par notre équipe.' : '');
   }
 
   function renderDetail() {
@@ -960,22 +1035,27 @@
       var peutSupprimerCeJour = core && window.SresaEspaceClientCore.jourSupprimable(d, j);
       var afficherBoutonSuppr = peutSupprimerCeJour && !(state.jourSupprConfirm && state.jourSupprConfirm.jourId === j.id);
       var creneau = libelleCreneauJour(j, d);
+      // (2.7.22, RGAA 11.9) Sur plusieurs jours, les mêmes boutons se répètent : leur nom porte la date.
+      var le = formatDateFr(j.date_jour);
+      var refus = state.effectifRefus && state.effectifRefus.jourId === j.id ? state.effectifRefus : null;
+      var idRefus = 'spme-effectif-refus-' + j.id;
       return h(['<div class="spme-jour-row"><span>', esc(formatDateFr(j.date_jour)),
         creneau ? h([' — <span class="spme-jour-creneau">', esc(creneau), '</span>']) : '', '</span>',
         '<span>', esc(valeur), ' pers.</span>',
         annulee ? '' : h(['<span class="spme-badge spme-badge-sm">', esc(LABELS_JOUR[j.statut_jour] || j.statut_jour || ''), '</span>']),
         '</div>',
         core && !annulee ? h(['<div class="spme-jour-gestes">',
-          '<input type="number" min="0" class="spme-effectif-input" aria-label="Effectif du ', esc(formatDateFr(j.date_jour)), '" data-jour-id="', j.id, '" value="', esc(valeur), '"', peutEditerEffectif ? '' : ' disabled', '>',
-          '<button class="spme-btn spme-btn-effectif" data-jour-id="', j.id, '"', peutEditerEffectif ? '' : ' disabled', '>Mettre à jour</button>',
-          afficherBoutonSuppr ? h(['<button class="spme-btn spme-btn-danger spme-btn-jour-suppr" data-jour-id="', j.id, '">Supprimer ce jour</button>']) : '',
+          '<input type="number" min="0" class="spme-effectif-input" aria-label="Effectif du ', esc(formatDateFr(j.date_jour)), '" data-jour-id="', j.id, '"', attrsRefus(refus, idRefus), ' value="', esc(refus ? refus.texte : valeur), '"', peutEditerEffectif ? '' : ' disabled', '>',
+          '<button class="spme-btn spme-btn-effectif" data-jour-id="', j.id, '" aria-label="', esc('Mettre à jour l\'effectif du ' + le), '"', peutEditerEffectif ? '' : ' disabled', '>Mettre à jour</button>',
+          afficherBoutonSuppr ? h(['<button class="spme-btn spme-btn-danger spme-btn-jour-suppr" data-jour-id="', j.id, '" aria-label="', esc('Supprimer ce jour, ' + le), '">Supprimer ce jour</button>']) : '',
           '</div>',
+          messageRefus(refus, idRefus, NOMBRE_ATTENDU),
           renderJourSupprZone(j.id),
           '<div class="spme-jour-row"><span>', j.nb_pauses > 0 ? (j.nb_pauses + ' pause(s)') : 'Aucune pause', '</span>',
-          '<button class="spme-btn spme-btn-pauses-toggle" aria-expanded="', state.pausesJourId === j.id ? 'true' : 'false', '" data-jour-id="', j.id, '">Gérer les pauses</button></div>',
+          '<button class="spme-btn spme-btn-pauses-toggle" aria-expanded="', state.pausesJourId === j.id ? 'true' : 'false', '" data-jour-id="', j.id, '" aria-label="', esc('Gérer les pauses du ' + le), '">Gérer les pauses</button></div>',
           renderPausesZone(j.id),
           '<div class="spme-jour-row"><span>Aménagement — ', esc(j.amenagement_nom || 'configuration standard'), '</span>',
-          '<button class="spme-btn spme-btn-amenagement-toggle" aria-expanded="', state.amenagementJourId === j.id ? 'true' : 'false', '" data-jour-id="', j.id, '">Modifier</button></div>',
+          '<button class="spme-btn spme-btn-amenagement-toggle" aria-expanded="', state.amenagementJourId === j.id ? 'true' : 'false', '" data-jour-id="', j.id, '" aria-label="', esc('Modifier l\'aménagement du ' + le), '">Modifier</button></div>',
           renderAmenagementZone(j.id)]) : '']);
     }).join('');
 
@@ -991,9 +1071,16 @@
     } else if (peutAnnuler) {
       blocAnnulation = h(['<div class="spme-annuler-box">',
         '<div class="spme-identify-title">Demander l\'annulation</div>',
-        '<textarea class="spme-motif" aria-label="Motif (optionnel)" rows="2" placeholder="Motif (optionnel)">', esc(state.annulationMotif), '</textarea>',
-        '<button class="spme-btn spme-btn-annuler"', state.loading ? ' disabled' : '', '>',
-        state.loading ? 'Envoi…' : "Demander l'annulation", '</button>',
+        '<label class="spme-etiquette" for="spme-motif">Motif (optionnel)</label>',
+        '<textarea class="spme-motif" id="spme-motif" rows="2">', esc(state.annulationMotif), '</textarea>',
+        state.annulationErreur ? h(['<div class="spme-banner spme-error">', esc(state.annulationErreur), '</div>']) : '',
+        // (2.7.22, RGAA 11.12) La demande partait au premier appui : une question d'abord, comme pour un jour.
+        state.annulationConfirm === 'envoi' ? '<p class="spme-text spme-attente">Envoi…</p>'
+          : state.annulationConfirm === 'question'
+            ? h(['<p class="spme-text">', esc(questionAnnulation(d)), '</p>',
+              '<button class="spme-btn spme-btn-danger spme-btn-annuler-confirmer">Oui, demander l\'annulation</button> ',
+              '<button class="spme-btn spme-btn-annuler-non">Non</button>'])
+            : '<button class="spme-btn spme-btn-annuler">Demander l\'annulation</button>',
         '</div>']);
     } else if (d.statut_annulation && LABELS_ANNULATION[d.statut_annulation]) {
       blocAnnulation = h(['<div class="spme-banner spme-info">', esc(LABELS_ANNULATION[d.statut_annulation]), '</div>']);
@@ -1044,7 +1131,7 @@
 
     var retour = root.querySelector('.spme-btn-retour');
     if (retour) retour.onclick = function () {
-      state.vue = 'liste'; state.detail = null; state.annulationEnvoyee = null; state.jourSupprConfirm = null;
+      state.vue = 'liste'; state.detail = null; state.annulationEnvoyee = null; fermerQuestions();
       state.pausesJourId = null; state.pausesListe = null; state.pauseAjoutConfirm = null; state.pauseRetraitConfirm = null;
       state.amenagementJourId = null; state.amenagementApercu = null; state.amenagementMsg = null;
       render();
@@ -1060,7 +1147,19 @@
     if (btnAgenda) btnAgenda.onclick = doToggleAgenda;
 
     var btnAnnuler = root.querySelector('.spme-btn-annuler');
-    if (btnAnnuler) btnAnnuler.onclick = doAnnuler;
+    if (btnAnnuler) btnAnnuler.onclick = function () { fermerQuestions(); state.annulationConfirm = 'question'; render(); };
+    var btnAnnulerOui = root.querySelector('.spme-btn-annuler-confirmer');
+    if (btnAnnulerOui) btnAnnulerOui.onclick = doAnnuler;
+    var btnAnnulerNon = root.querySelector('.spme-btn-annuler-non');
+    if (btnAnnulerNon) btnAnnulerNon.onclick = function () { state.annulationConfirm = null; render(); };
+
+    var refuse = state.effectifRefus;
+    if (refuse) leverALaSaisie(champEffectif(refuse.jourId), function (t) { return lireNombre(t, 0) !== null; }, function () { state.effectifRefus = null; });
+    if (state.pauseAjoutConfirm && state.pauseAjoutConfirm.refus) {
+      var refusPause = state.pauseAjoutConfirm.refus;
+      leverALaSaisie(root.querySelector('.spme-pause-heure'), function (t) { return !!t; }, function () { refusPause.heure = false; });
+      leverALaSaisie(root.querySelector('.spme-pause-effectif'), function (t) { return lireNombre(t, 1) !== null; }, function () { refusPause.effectif = false; });
+    }
 
     // (30/08) gestes 1 & 2 — chaque bouton porte data-jour-id, jamais de closure sur l'index de
     // boucle (root.innerHTML est régénéré à chaque render(), les boutons ne survivent jamais).
@@ -1166,7 +1265,7 @@
     state.reservations = [];
     state.detail = null;
     state.erreur = null;
-    state.annulationEnvoyee = null; state.annulationMotif = ''; state.jourSupprConfirm = null;
+    state.annulationEnvoyee = null; state.annulationMotif = ''; fermerQuestions();
     state.pausesJourId = null; state.pausesListe = null; state.pauseAjoutConfirm = null; state.pauseRetraitConfirm = null;
     state.amenagementJourId = null; state.amenagementApercu = null; state.amenagementMsg = null;
     state.info = 'Vous êtes déconnecté(e).';
@@ -1198,7 +1297,7 @@
     state.agendaOuvert = false; state.agendaChargement = false;
     state.annulationEnvoyee = null;
     state.annulationMotif = '';
-    state.jourSupprConfirm = null;
+    fermerQuestions();
     state.pausesJourId = null; state.pausesListe = null; state.pauseAjoutConfirm = null; state.pauseRetraitConfirm = null;
     state.amenagementJourId = null; state.amenagementApercu = null; state.amenagementMsg = null;
     state.erreur = null;
@@ -1220,18 +1319,18 @@
   }
 
   function doAnnuler() {
-    if (!state.detail) return;
-    state.loading = true;
+    if (!state.detail || state.annulationConfirm !== 'question') return;
+    state.annulationConfirm = 'envoi';
     render();
     api(withToken('/client/reservations/' + encodeURIComponent(state.detail.id) + '/annuler'), {
       method: 'POST', body: JSON.stringify({ token: state.token, motif: state.annulationMotif || undefined }),
     }).then(function (data) {
-      state.loading = false;
+      state.annulationConfirm = null;
       state.annulationEnvoyee = { palier: data.palier };
       render();
     }).catch(function (err) {
-      state.loading = false;
-      if (!jetonRefuse(err)) state.erreur = err.message;
+      state.annulationConfirm = null;
+      if (!jetonRefuse(err)) state.annulationErreur = err.message;
       render();
     });
   }
@@ -1241,11 +1340,21 @@
   // recopiée) puis fait son propre rendu à partir du résultat structuré { ok, ... }. Recharge la
   // fiche après succès — même comportement que espace-client.js::jourSupprimerConfirmer/
   // definirJourEffectif (afficherDetail(id) après écriture).
+  function champEffectif(jourId) {
+    return root.querySelector('.spme-jour-gestes .spme-effectif-input[data-jour-id="' + jourId + '"]');
+  }
   function doDefinirEffectif(jourId) {
     if (!coreDisponible() || !state.detail) return;
-    var input = root.querySelector('.spme-effectif-input[data-jour-id="' + jourId + '"]');
-    var valeur = input ? Number(input.value) : NaN;
-    if (!isFinite(valeur) || valeur < 0) return;
+    var input = champEffectif(jourId);
+    if (!input) return;
+    var valeur = lireNombre(input.value, 0);
+    if (valeur === null) {
+      state.effectifRefus = { jourId: jourId, texte: input.value };
+      render();
+      champEffectif(jourId).focus();
+      return;
+    }
+    state.effectifRefus = null;
     var id = state.detail.id;
     window.SresaEspaceClientCore.definirJourEffectif(id, jourId, valeur, { token: state.token, apiBase: apiBaseClient() })
       .then(function (r) {
@@ -1257,6 +1366,7 @@
 
   function doJourSupprimerDemander(jourId) {
     if (!coreDisponible() || !state.detail) return;
+    fermerQuestions();
     state.jourSupprConfirm = { jourId: jourId, loading: true };
     render();
     window.SresaEspaceClientCore.apercuSuppressionJour(state.detail.id, jourId, { token: state.token, apiBase: apiBaseClient() })
@@ -1302,20 +1412,24 @@
     });
   }
 
+  // Lit le formulaire et le garde le temps de l'aperçu (root.innerHTML est régénéré à chaque render()).
+  // Champ en cause : son message, son focus, et false.
+  function lirePause(jourId) {
+    function champ(nom) { return root.querySelector('.spme-pause-' + nom + '[data-jour-id="' + jourId + '"]'); }
+    var formule = champ('formule'), heure = champ('heure'), effectif = champ('effectif');
+    if (!formule || !heure || !effectif) return false;
+    var nombre = lireNombre(effectif.value, 1);
+    state._pauseAjoutValeurs = { jourId: jourId, formuleId: Number(formule.value), heurePause: heure.value, nombrePersonnes: nombre, effectifTexte: effectif.value };
+    fermerQuestions();
+    if (heure.value && nombre !== null) return true;
+    state.pauseAjoutConfirm = { refus: { heure: !heure.value, effectif: nombre === null } };
+    render();
+    champ(state._pauseAjoutValeurs.heurePause ? 'effectif' : 'heure').focus();
+    return false;
+  }
+
   function doPauseAjoutDemander(jourId) {
-    if (!coreDisponible() || !state.detail) return;
-    var heureEl = root.querySelector('.spme-pause-heure[data-jour-id="' + jourId + '"]');
-    var effectifEl = root.querySelector('.spme-pause-effectif[data-jour-id="' + jourId + '"]');
-    var heurePause = heureEl ? heureEl.value : '';
-    var nombrePersonnes = effectifEl ? Number(effectifEl.value) : NaN;
-    var formuleEl = root.querySelector('.spme-pause-formule[data-jour-id="' + jourId + '"]');
-    // Valeurs conservées le temps de l'aperçu (root.innerHTML est régénéré à chaque render()).
-    state._pauseAjoutValeurs = { jourId: jourId, formuleId: formuleEl ? Number(formuleEl.value) : null, heurePause: heurePause, nombrePersonnes: nombrePersonnes };
-    if (!heurePause || !isFinite(nombrePersonnes) || nombrePersonnes < 1) {
-      state.pauseAjoutConfirm = { error: "Renseignez l'heure et le nombre de personnes." };
-      render();
-      return;
-    }
+    if (!coreDisponible() || !state.detail || !lirePause(jourId)) return;
     window.SresaEspaceClientCore.apercuAjoutPause(state.detail.id, jourId, { token: state.token, apiBase: apiBaseClient() })
       .then(function (r) {
         state.pauseAjoutConfirm = r.ok ? { confirmingAjout: true, message: r.message } : { error: r.message };
@@ -1324,8 +1438,9 @@
   }
 
   function doPauseAjoutConfirmer(jourId) {
-    if (!coreDisponible() || !state.detail) return;
-    var v = state._pauseAjoutValeurs || {};
+    // (2.7.22) Relu ici : le formulaire reste modifiable pendant la question, c'est ce qu'il montre qui part.
+    if (!coreDisponible() || !state.detail || !lirePause(jourId)) return;
+    var v = state._pauseAjoutValeurs;
     state.pauseAjoutConfirm = { ajoutEnCours: true };
     render();
     window.SresaEspaceClientCore.ajouterPause(state.detail.id, jourId, {
@@ -1345,6 +1460,7 @@
 
   function doPauseRetraitDemander(jourId, pauseId) {
     if (!coreDisponible() || !state.detail) return;
+    fermerQuestions();
     state.pauseRetraitConfirm = { pauseId: pauseId };
     render();
     window.SresaEspaceClientCore.apercuRetraitPause(state.detail.id, jourId, pauseId, { token: state.token, apiBase: apiBaseClient() })

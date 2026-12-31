@@ -164,3 +164,10 @@
 
 /* (2.7.15) Lu par les lecteurs d'écran, jamais affiché. */
 .spme-annonce { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* (2.7.22) Étiquettes visibles (pause, motif d'annulation) et message d'un champ refusé. */
+.spme-etiquette { display: block; font-size: 13px; font-weight: 600; color: var(--spme-text); margin: 0 0 var(--sresa-espace-4, 4px); }
+.spme-pause-champs { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sresa-espace-8, 8px) var(--sresa-espace-16, 16px); margin: var(--sresa-espace-10, 10px) 0; }
+.spme-banner.spme-champ-refus { margin: 0 0 var(--sresa-espace-10, 10px); }
+.spme-app input[aria-invalid="true"] { border-color: var(--spme-alert); }
+.spme-app input[aria-invalid="true"]:focus { outline: 2px solid var(--spme-alert); outline-offset: 2px; }
