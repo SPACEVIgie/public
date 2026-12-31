@@ -775,15 +775,41 @@
     }).filter(Boolean).join(' ');
   }
 
+  // (2.7.17, `1.1064`) PLATEAUX REPAS, DATE PAR DATE. Ils partaient pour 12:30 même un après-midi. Règle
+  // choisie par le métier (31/12) : livrés à 12:30, et proposés seulement si le créneau couvre cette
+  // heure (bornes comprises : une matinée finit à 12:30). TOUTE LA RÈGLE EST DANS plateauxPossibles() :
+  // l'écran, le prix et l'envoi la lisent.
+  var HEURE_PLATEAUX = '12:30';
+  function plateauxPossibles(j) {
+    var hor = horairesDuJour(j);
+    var h0 = minutesDe(HEURE_PLATEAUX), d = minutesDe(hor.debut), f = minutesDe(hor.fin);
+    return d === null || f === null || (d <= h0 && h0 <= f);
+  }
+  function datesPlateaux() {
+    return joursRecherche().filter(plateauxPossibles).map(function (j) { return j.date_jour; }).sort();
+  }
+  // Ce que l'écran dit des plateaux ; '' quand il n'y a rien à dire.
+  function notePlateaux() {
+    var cat = state.optionsCatalogue;
+    if (!cat || !cat.restauration.length) return '';
+    var dates = datesPlateaux(), choisi = state.selectedRestauration > 0;
+    if (!dates.length) return choisi ? 'Plateaux repas retirés : votre créneau ne couvre pas ' + HEURE_PLATEAUX + '.' : '';
+    if (dates.length < nombreDates()) {
+      return 'Livraison à ' + HEURE_PLATEAUX + ', seulement le ' + dates.map(formatDateFr).join(', le ') + ' : vos autres créneaux ne couvrent pas cette heure.';
+    }
+    return choisi ? 'Livraison à ' + HEURE_PLATEAUX + '.' : '';
+  }
+
   // Lignes d'options pour UNE date : même formule et mêmes arrondis, ligne par ligne, que le serveur.
   function lignesOptionsParDate() {
     var cat = state.optionsCatalogue;
     if (!cat) return [];
     var lignes = [];
-    function ajouter(o, quantite) {
+    // `dates` : le nombre de dates où l'option est servie, donc facturée (toutes, sauf les plateaux).
+    function ajouter(o, quantite, dates) {
       if (!o || o.prix_ht == null) return;
       var ht = round2(Number(o.prix_ht) * quantite);
-      lignes.push({ ht: ht, ttc: ttcOption(ht, o) });
+      lignes.push({ ht: ht, ttc: ttcOption(ht, o), dates: dates === undefined ? nombreDates() : dates });
     }
     // Pauses : `nombre_personnes` porte l'effectif ou le nombre de lots selon l'unité, et le serveur
     // multiplie dans les deux cas.
@@ -792,7 +818,7 @@
     });
     if (state.selectedRestauration > 0 && cat.restauration.length) {
       var r = cat.restauration[0];
-      ajouter(r, r.unite_facturation === 'par_personne' ? state.selectedRestauration : 1);
+      ajouter(r, r.unite_facturation === 'par_personne' ? state.selectedRestauration : 1, datesPlateaux().length);
     }
     if (state.selectedAmenagementId) {
       var a = cat.amenagements.filter(function (x) { return x.id === state.selectedAmenagementId; })[0];
@@ -801,10 +827,10 @@
     return lignes;
   }
   function montantOptionsHt() {
-    return round2(lignesOptionsParDate().reduce(function (t, l) { return t + l.ht; }, 0) * nombreDates());
+    return round2(lignesOptionsParDate().reduce(function (t, l) { return t + l.ht * l.dates; }, 0));
   }
   function montantOptionsTtc() {
-    return round2(lignesOptionsParDate().reduce(function (t, l) { return t + l.ttc; }, 0) * nombreDates());
+    return round2(lignesOptionsParDate().reduce(function (t, l) { return t + l.ttc * l.dates; }, 0));
   }
 
   // Total formaté (salle + options), pour les étapes récap et paiement Stripe.
@@ -1588,10 +1614,12 @@
         '<button type="button" class="spr-btn" id="spr-btn-ajouter-pause">+ Ajouter une pause</button>'])
       : '<div class="spr-subtitle">Aucune pause disponible.</div>';
 
-    var restauRow = cat.restauration.length ? h(['<div class="spr-option-row"><div><div class="spr-option-name">Plateau repas</div>',
-      '<div class="spr-option-price">', libelleMontantTtcHt(cat.restauration[0].prix_ht, cat.restauration[0]), ' / personne</div></div>',
+    var plateauxServis = datesPlateaux().length;
+    var restauRow = cat.restauration.length && plateauxServis ? h(['<div class="spr-option-row"><div><div class="spr-option-name">Plateau repas</div>',
+      '<div class="spr-option-price">', libelleMontantTtcHt(cat.restauration[0].prix_ht, cat.restauration[0]), ' / personne</div>',
+      notePlateaux() ? '<div class="spr-option-price">' + esc(notePlateaux()) + '</div>' : '', '</div>',
       '<div class="spr-qty"><button id="spr-restau-minus">−</button><span>', state.selectedRestauration, '</span><button id="spr-restau-plus">+</button></div>',
-      '</div>']) : '';
+      '</div>']) : (notePlateaux() ? '<div class="spr-hint">' + esc(notePlateaux()) + '</div>' : '');
 
     var amenagementHtml = cat.amenagements.length ? h(['<div class="spr-field"><label for="spr-amenagement">Aménagement</label><select id="spr-amenagement">',
       '<option value="">Aucun</option>',
@@ -1614,7 +1642,7 @@
     return identifyBanner + h(['<div class="spr-card">',
       '<div class="spr-title" role="heading" aria-level="2">Options complémentaires</div>',
       '<div class="spr-subtitle">Facultatif — vous pouvez continuer sans rien sélectionner.</div>',
-      nombreDates() > 1 ? '<div class="spr-hint">Les options choisies sont servies et facturées pour chacune de vos ' + nombreDates() + ' dates.</div>' : '',
+      nombreDates() > 1 ? '<div class="spr-hint">Les options choisies sont servies et facturées pour chacune de vos ' + nombreDates() + ' dates' + (cat.restauration.length && plateauxServis && plateauxServis < nombreDates() ? ', sauf les plateaux repas' : '') + '.</div>' : '',
       pausesHtml, restauRow, amenagementHtml,
       '<div class="spr-actions">',
       '<button class="spr-btn" id="spr-btn-retour2">← Retour</button>',
@@ -2243,6 +2271,8 @@
     // le client voie explicitement ce qu'il paie en plus de la salle (jamais un total muet).
     var salleTtc = fmtTtc(tarifSelection());
     var optionsMontant = montantOptionsTtc();
+    var plateauxChoisis = state.selectedRestauration > 0 && state.optionsCatalogue && state.optionsCatalogue.restauration.length && datesPlateaux().length;
+    var plateauxPartiels = plateauxChoisis && plateauxChoisis < nombreDates();
     // (30/08 soir, §17.24) — une majoration jour férié ne doit jamais gonfler un total « Salle »
     // muet sans qu'on voie POURQUOI : si elle est seule (aucune autre option), la ligne Salle doit
     // quand même se détailler, sinon le client verrait « Majoration : 60 € / Total : X € » sans
@@ -2309,13 +2339,14 @@
       // saisi mais écarté par le non-cumul ne doit pas laisser croire qu'il joue sur ce prix.
       state.codePromo ? h(['<div class="spr-recap-line"><span>Code promo</span><span>', esc(libelleRecapCode()), '</span></div>']) : '',
       showSalleLine ? h(['<div class="spr-recap-line"><span>Salle</span><span>', salleTtc, '</span></div>']) : '',
-      optionsMontant > 0 ? h(['<div class="spr-recap-line"><span>Options', nombreDates() > 1 ? ' (' + nombreDates() + ' dates)' : '', '</span><span>', fmtMontant(optionsMontant), '</span></div>']) : '',
+      optionsMontant > 0 ? h(['<div class="spr-recap-line"><span>Options', nombreDates() > 1 && !plateauxPartiels ? ' (' + nombreDates() + ' dates)' : '', '</span><span>', fmtMontant(optionsMontant), '</span></div>']) : '',
       // (2.7.9) Une pause dont l'heure a été adaptée à une date se relit avant l'envoi.
       state.optionsCatalogue ? state.pauses.map(function (pz) {
         var note = noteHeurePause(pz);
         var f = state.optionsCatalogue.pauses.filter(function (p) { return String(p.id) === String(pz.formule_id); })[0];
         return note ? '<div class="spr-hint spr-hint-pause">' + esc((f ? f.nom : 'Pause') + ' de ' + pz.heure_pause + ' — ' + note) + '</div>' : '';
       }).join('') : '',
+      plateauxChoisis ? '<div class="spr-hint spr-hint-pause">' + esc('Plateaux repas (' + state.selectedRestauration + ') — ' + notePlateaux()) + '</div>' : '',
       renderMajorationFerie(),
       montantTtc ? h(['<div class="spr-recap-line spr-recap-total"><span>Montant', enLigne ? ' à régler' : ' estimé', ' TTC</span><span>', montantTtc, '</span></div>']) : '',
       montantHt ? h(['<div class="spr-recap-line spr-recap-ht-info"><span>dont HT</span><span>', montantHt, '</span></div>']) : '',
@@ -3331,13 +3362,13 @@
     // cette répétition, seule la première date recevrait la pause/le plateau repas. L'aménagement
     // (amenagement_id) n'a pas besoin d'être répété : le serveur l'applique déjà à TOUS les jours
     // créés, tel quel, mono comme multi.
-    var datesOptions = multiJours ? joursRecherche() : [{ date_jour: s.date }];
+    var datesOptions = joursRecherche();
     datesOptions.forEach(function (j) {
       state.pauses.forEach(function (pz) {
         options.pauses.push({ date_jour: j.date_jour, heure_pause: multiJours ? heurePausePourJour(pz, j) : pz.heure_pause, formule_id: pz.formule_id, nombre_personnes: pz.nombre_personnes });
       });
-      if (state.selectedRestauration > 0 && state.optionsCatalogue.restauration.length) {
-        options.restauration.push({ date_jour: j.date_jour, nombre_personnes: state.selectedRestauration, heure_livraison: '12:30' });
+      if (state.selectedRestauration > 0 && state.optionsCatalogue.restauration.length && plateauxPossibles(j)) {
+        options.restauration.push({ date_jour: j.date_jour, nombre_personnes: state.selectedRestauration, heure_livraison: HEURE_PLATEAUX });
       }
     });
 

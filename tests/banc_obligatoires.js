@@ -123,6 +123,37 @@ const ECRANS = [
     s.step = 3; s.optionsCatalogue = cat; m.prise.render();
     dit(m.annonce() === 'Étape 3 sur 5 : Options', 'autre étape : pas de résultat', m.annonce());
   }
+  { // (2.7.17) plateaux repas : proposés, envoyés et facturés aux seules dates qui couvrent 12:30
+    const catR = { amenagements: [], pauses: [], restauration: [{ id: 3, prix_ht: 10, taux_tva: 10, unite_facturation: 'par_personne' }] };
+    const essai = (prep, nb) => {
+      const m = monter({ racine }), s = m.prise.state; base(s); s.optionsCatalogue = catR; s.selectedRestauration = nb; prep(s.search, s);
+      const total = m.prise.montant(), ht = m.prise.montantHt(); s.selectedRestauration = 0; const sans = m.prise.montant(), sansHt = m.prise.montantHt(); s.selectedRestauration = nb;
+      const ecran = (n) => { s.step = n; m.prise.render(); return m.texte(); };
+      const t3 = ecran(3), propose = / id="spr-restau-plus"/.test(m.root.innerHTML);
+      return { envoi: m.prise.payload().options.restauration.map((r) => r.date_jour + ' ' + r.heure_livraison).join(', '),
+        ttc: Math.round((total - sans) * 100) / 100, ht: Math.round((ht - sansHt) * 100) / 100, propose, t3, t5: ecran(5) };
+    };
+    const D = '2027-01-12', D2 = '2027-01-11';
+    const demi = (p) => (r) => { r.unite = 'demi_journee'; r.demiPeriode = p; };
+    const heures = (a, b) => (r) => { r.unite = 'heure'; r.heureDebut = a; r.heureFin = b; };
+    const plus = (p, sup) => (r, s) => { p(r); s.datesSupp = [Object.assign({ key: 'k', date: D2 }, sup)]; s.disponibiliteMulti = Object.assign({ parJour: [] }, dispo); };
+    const jour = (r) => { r.unite = 'journee'; };
+    for (const [nom, prep, dates] of [
+      ['journée', jour, [D]], ['matinée finissant à 12:30', demi('matin'), [D]], ['11:00–13:00', heures('11:00', '13:00'), [D]],
+      ['12:30–14:00', heures('12:30', '14:00'), [D]], ['après-midi', demi('apresmidi'), []], ['12:45–15:00', heures('12:45', '15:00'), []],
+      ['09:00–11:00', heures('09:00', '11:00'), []], ['deux journées', plus(jour, { unite: 'journee' }), [D, D2]],
+      ['après-midi puis journée', plus(demi('apresmidi'), { unite: 'journee' }), [D2]],
+      ['deux après-midi', plus(demi('apresmidi'), { unite: 'demi_journee', demiPeriode: 'apresmidi' }), []],
+    ]) {
+      const v = essai(prep, 4), n = dates.length;
+      dit(v.envoi === dates.map((d) => d + ' 12:30').join(', ') && v.ttc === 44 * n && v.ht === 40 * n && v.propose === n > 0
+        && (n ? /Livraison à 12:30/.test(v.t3) && /Plateaux repas \(4\) — Livraison à 12:30/.test(v.t5) : /Plateaux repas retirés/.test(v.t3) && !/Plateaux/.test(v.t5)),
+      'plateaux, ' + nom + ' : ' + (n ? n + ' date(s), ' + 44 * n + ' €' : 'ni proposés, ni envoyés, ni facturés'), v);
+    }
+    const p = essai(plus(demi('apresmidi'), { unite: 'journee' }), 4);
+    dit(/seulement le 11 janvier 2027/.test(p.t3) && /sauf les plateaux repas/.test(p.t3) && !/Options \(2 dates\)/.test(p.t5), 'plateaux à une date sur deux : la date est dite, le récapitulatif ne dit pas « 2 dates »', p.t5);
+    const z = essai(demi('apresmidi'), 0); dit(!z.envoi && !z.propose && !/lateau/.test(z.t3 + z.t5), 'après-midi, rien choisi : pas de plateau à l\'écran', z);
+  }
   { // (2.7.16) titres d'étape : de vrais titres pour un lecteur d'écran
     for (const [f, classe, n] of [['tunnel', 'spr-title', 13], ['mon-espace', 'spme-title', 5]]) {
       const src = fs.readFileSync(path.join(racine, 'assets', f + '.js'), 'utf8');
