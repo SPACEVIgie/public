@@ -1,6 +1,7 @@
-// Banc 2.7.11 : champs obligatoires signalés (étiquette « * », required, mention), et réponses du
+// Banc 2.7.11 et 2.7.12 : champs obligatoires signalés (étiquette « * », required, mention), et réponses du
 // serveur que le tunnel ignorait. Usage : node banc_obligatoires.js <racine du plugin>
 'use strict';
+const fs = require('fs'), path = require('path');
 const { monter, rep, attendre } = require('./banc_outils.js');
 const racine = process.argv[2];
 let vertes = 0, rouges = 0;
@@ -69,6 +70,42 @@ const ECRANS = [
     const envoi = m.appels.filter((a) => /reserver/.test(a.url));
     dit(envoi.length === 1 && JSON.parse(envoi[0].opts.body).contact.raison_sociale === 'Marie', 'envoi : coordonnées sans espaces autour');
     dit(s.step === 4 && /adresse électronique invalide/.test(m.texte()), 'refus d\'un champ : retour à l\'étape Paiement avec la phrase du serveur', [s.step]);
+  }
+  { // (2.7.12) champs refusés : marqués, rattachés au message, marque levée à la saisie
+    const marque = (m, id, precis = true) => { const c = m.champ(id); return !!c && c.attrs['aria-invalid'] === 'true' && c.attrs['aria-describedby'] === (precis ? id + '-erreur' : 'spr-erreur'); };
+    let m = monter({ racine, champs: true }), s = m.prise.state;
+    m.prise.rechercher();
+    dit(/id="spr-erreur"/.test(m.root.innerHTML) && marque(m, 'spr-date') && marque(m, 'spr-capacite'), 'recherche vide : date et effectif marqués');
+    dit(m.actif() === m.champ('spr-date'), 'recherche vide : focus sur la date');
+    m.champ('spr-date').ecoutes.input();
+    dit(marque(m, 'spr-date'), 'champ touché mais encore vide : la marque reste');
+    m.champ('spr-date').value = '2027-02-09'; m.champ('spr-date').ecoutes.input();
+    dit(!marque(m, 'spr-date') && marque(m, 'spr-capacite'), 'date modifiée : sa marque est levée, pas l\'autre');
+    m.prise.render();
+    dit(!marque(m, 'spr-date') && marque(m, 'spr-capacite'), 'rendu suivant : la marque levée ne revient pas');
+    s.error = null; m.prise.render();
+    dit(!marque(m, 'spr-capacite'), 'message effacé : plus aucune marque');
+    s.search.date = '2027-02-09'; s.search.capaciteMin = 4; m.prise.ajouterDate(); m.prise.ajouterDate();
+    s.datesSupp[0].date = '2027-02-09'; m.prise.rechercherMulti();
+    dit(!marque(m, 'spr-md-date-' + s.datesSupp[0].key) && marque(m, 'spr-md-date-' + s.datesSupp[1].key), 'date ajoutée vide : elle seule est marquée');
+    s.datesSupp[1].date = '2027-02-10'; m.prise.rechercherMulti();
+    dit(marque(m, 'spr-md-date-' + s.datesSupp[0].key, false) && !marque(m, 'spr-date', false), 'date en double : la répétition est marquée');
+    m = monter({ racine, champs: true }); s = m.prise.state; base(s); s.step = 4; s.optionsPaiement = {}; m.prise.render();
+    m.champ('spr-btn-continuer4').onclick();
+    dit(marque(m, 'spr-c-type', false), 'professionnel ou particulier non choisi : groupe marqué');
+    s.contact.type = 'particulier'; m.prise.render(); m.champ('spr-btn-continuer4').onclick();
+    dit(marque(m, 'spr-c-raison') && marque(m, 'spr-c-email') && !marque(m, 'spr-c-telephone'), 'particulier : nom et e-mail marqués');
+    m = monter({ racine, champs: true }); s = m.prise.state; base(s); s.step = 5; m.prise.render();
+    const casse = () => /id="spr-cgps-toggle"[^>]*aria-invalid="true" aria-describedby="spr-cgps-erreur"/.test(m.root.innerHTML) && /id="spr-cgps-erreur"/.test(m.root.innerHTML);
+    dit(!casse(), 'conditions générales : rien avant l\'envoi');
+    m.prise.reserver(); dit(casse(), 'conditions générales non acceptées : case rattachée au message');
+  }
+  { // (2.7.12) étiquettes reliées, dans tous les scripts
+    for (const f of ['tunnel', 'disponibilite', 'mon-espace', 'barre']) {
+      const src = fs.readFileSync(path.join(racine, 'assets', f + '.js'), 'utf8').replace(/^\s*\/\/.*$/gm, '');
+      const nus = (src.match(/<label[ >][^>]*>/g) || []).filter((l) => !/ for=| class="spr-(payment|nanr|espace|option|room|check)|id="spr-c-type-label"/.test(l));
+      dit(nus.length === 0, f + '.js : aucune étiquette sans champ', nus);
+    }
   }
   { // payé, dossier clos
     const m = monter({ racine, recherche: '?redirect_status=succeeded', garde: { spr_paiement_reservation: '42' }, reponse: () => rep(200, { confirme: true, dossier_clos: true, numero_devis: 'DEV-1', montant_ttc: 120 }) });

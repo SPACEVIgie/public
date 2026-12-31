@@ -148,7 +148,9 @@
     return lu ? nombreFr(lu[0], lu[1]) + INSECABLE + '€' + INSECABLE + unite : null;
   }
 
-  function initWidget(root) {
+  function initWidget(root, rang) {
+    // (2.7.12) Plusieurs salles peuvent être sur la même page : les ids portent le rang du bloc.
+    var idc = 'spd-' + rang + '-';
     var salle = root.getAttribute('data-salle') || '';
     // §4.2 — attribut du shortcode d'abord (une page peut viser une autre destination que le
     // réglage global), repli sur « URL de la page de réservation » (réglage du plugin, posé en
@@ -178,17 +180,27 @@
       var options = state.unitesAutorisees || TOUTES_UNITES;
       if (options.length <= 1) {
         var seule = options[0] || 'journee';
-        return h(['<div class="spd-field"><label>Durée</label><div class="spd-duree-unique">',
+        return h(['<div class="spd-field"><div class="spd-etiquette">Durée</div><div class="spd-duree-unique">',
           esc(LIBELLES_UNITE[seule] || seule), '</div></div>']);
       }
-      return h(['<div class="spd-field"><label>Durée</label><select class="spd-unite">',
+      return h(['<div class="spd-field"><label for="', idc, 'unite">Durée</label><select id="', idc, 'unite" class="spd-unite">',
         options.map(function (u) {
           return '<option value="' + u + '"' + (state.unite === u ? ' selected' : '') + '>' + esc(LIBELLES_UNITE[u] || u) + '</option>';
         }).join(''),
         '</select></div>']);
     }
 
+    // (2.7.12) render() réécrit le bloc : le champ actif retrouve le focus, sinon le clavier repart du
+    // haut de la page à chaque changement (même règle que dans le tunnel).
     function render() {
+      var actif = document.activeElement;
+      var id = actif && actif.id && actif.id.indexOf(idc) === 0 ? actif.id : null;
+      dessiner();
+      var suivant = id ? document.getElementById(id) : null;
+      if (suivant) suivant.focus({ preventScroll: true });
+    }
+
+    function dessiner() {
       if (state.vue === 'calendrier') {
         root.innerHTML = h(['<div class="spd-card">', renderCalendrier(), '</div>']);
         bindCalendrier();
@@ -197,14 +209,14 @@
 
       var options = state.unitesAutorisees || TOUTES_UNITES;
       var demiField = (state.unite === 'demi_journee' && options.indexOf('demi_journee') !== -1)
-        ? h(['<div class="spd-field"><label>Période</label><select class="spd-demi">',
+        ? h(['<div class="spd-field"><label for="', idc, 'demi">Période</label><select id="', idc, 'demi" class="spd-demi">',
           '<option value="matin"', state.demiPeriode === 'matin' ? ' selected' : '', '>Matin</option>',
           '<option value="apres_midi"', state.demiPeriode === 'apres_midi' ? ' selected' : '', '>Après-midi</option>',
           '</select></div>']) : '';
       var heureFields = (state.unite === 'heure' && options.indexOf('heure') !== -1)
         ? h(['<div class="spd-grid-2">',
-          '<div class="spd-field"><label>Heure de début</label><input type="time" class="spd-heure-debut" value="', esc(state.heureDebut), '"></div>',
-          '<div class="spd-field"><label>Heure de fin</label><input type="time" class="spd-heure-fin" value="', esc(state.heureFin), '"></div>',
+          '<div class="spd-field"><label for="', idc, 'debut">Heure de début</label><input type="time" id="', idc, 'debut" required class="spd-heure-debut" value="', esc(state.heureDebut), '"></div>',
+          '<div class="spd-field"><label for="', idc, 'fin">Heure de fin</label><input type="time" id="', idc, 'fin" required class="spd-heure-fin" value="', esc(state.heureFin), '"></div>',
           '</div>']) : '';
 
       var resultHtml = '';
@@ -240,15 +252,23 @@
       bind();
     }
 
+    // (2.7.12) Le navigateur signale une heure à chaque chiffre tapé : chercher aussitôt réécrivait le
+    // champ au milieu de la frappe. On attend la fin de la saisie.
+    var attenteSaisie = null;
+    function chercherApresSaisie() {
+      clearTimeout(attenteSaisie);
+      if (state.heureDebut && state.heureFin) attenteSaisie = setTimeout(function () { chercher(); }, 800);
+    }
+
     function bind() {
       var uniteSel = root.querySelector('.spd-unite');
       if (uniteSel) uniteSel.onchange = function (e) { state.unite = e.target.value; chercher(); };
       var demiSel = root.querySelector('.spd-demi');
       if (demiSel) demiSel.onchange = function (e) { state.demiPeriode = e.target.value; chercher(); };
       var hd = root.querySelector('.spd-heure-debut');
-      if (hd) hd.onchange = function (e) { state.heureDebut = e.target.value; if (state.heureDebut && state.heureFin) chercher(); else render(); };
+      if (hd) hd.onchange = function (e) { state.heureDebut = e.target.value; chercherApresSaisie(); };
       var hf = root.querySelector('.spd-heure-fin');
-      if (hf) hf.onchange = function (e) { state.heureFin = e.target.value; if (state.heureDebut && state.heureFin) chercher(); else render(); };
+      if (hf) hf.onchange = function (e) { state.heureFin = e.target.value; chercherApresSaisie(); };
       var autre = root.querySelector('.spd-btn-autre');
       if (autre) autre.onclick = function () { ouvrirCalendrier(); };
     }
@@ -274,6 +294,7 @@
     // apres : ne chercher qu'après ce jour (absent = à partir d'aujourd'hui). choisie (C1d) : le jour
     // que le visiteur vient de choisir au calendrier, quand c'est lui qui déclenche la recherche.
     function chercher(apres, choisie) {
+      clearTimeout(attenteSaisie);
       if (!salle) {
         state.loading = false;
         state.error = 'Salle non configurée (attribut "salle" manquant sur le shortcode).';

@@ -63,6 +63,9 @@
     codePromo: 'Code promo',
     // (2.7.11) Mention qui explique l'astérisque des étiquettes, sur chaque écran qui en porte.
     obligatoire: '* Champ obligatoire',
+    // (2.7.12) Message propre à un champ vide, quand le bandeau en nomme plusieurs.
+    aRenseigner: '{champ} : à renseigner.',
+    ceChamp: 'Ce champ',
     periode: 'Période',
     periodeDate: 'Période ({date})',
     etape: 'Étape {n} sur 5 : {nom}',
@@ -97,6 +100,25 @@
   // (2.7.11) RGAA 11.10 : un champ exigé porte « * » dans son étiquette ET l'attribut required. Le
   // tunnel n'est pas un <form> : required n'y bloque rien, nos propres messages restent seuls affichés.
   function mentionObligatoire() { return '<p class="spr-obligatoire">' + esc(SPR_A11Y.obligatoire) + '</p>'; }
+
+  // (2.7.12) Bandeau d'un refus ou d'une erreur. Son id sert aux champs refusés (aria-describedby).
+  function bandeauErreur() {
+    return state.error ? h(['<div class="spr-banner spr-error" id="spr-erreur">', esc(state.error), '</div>']) : '';
+  }
+  // (2.7.12) Champ dont le refus est écrit juste à côté de lui (code promo, e-mail, conditions générales).
+  function attrsRefus(refuse, idMessage) {
+    return refuse ? ' aria-invalid="true" aria-describedby="' + idMessage + '"' : '';
+  }
+
+  // Le visiteur modifie la valeur refusée : la marque part, et ne revient pas aux rendus suivants.
+  function leverALaSaisie(el, refus) {
+    if (!refus || !el.getAttribute('aria-invalid')) return;
+    el.addEventListener('input', function () {
+      refus.corrige = true;
+      el.removeAttribute('aria-invalid');
+      el.removeAttribute('aria-describedby');
+    });
+  }
 
   // (2.3.0) L'identité gardée d'une page à l'autre — window.SpaceIdentite (assets/identite.js, chargé
   // AVANT ce fichier, le même que pour [space_mon_espace]). Sans lui (script absent d'une page servie
@@ -153,6 +175,7 @@
     // heure_pause} — null quand fermée. Jamais restaurée par le snapshot localStorage (une
     // modale ouverte au moment de partir s'identifier n'a pas de sens au retour).
     pauseModal: null,
+    refus: null, // (2.7.12) { message, ids, vides } du dernier champ refusé, cf. marquerRefus()
     // Bandeau « Annulé » (cran ②, même motif que l'assistant interne) — jamais une confirmation
     // AVANT l'ajout, seulement une possibilité de revenir en arrière juste après.
     pauseUndo: null, // {key, libelle}
@@ -595,7 +618,7 @@
     var msg = state.codePromo ? messageStatutCode() : null;
     // Refus À LA SAISIE (GET /tunnel/verifier-code) : le message du serveur, TEL QUEL — il nomme le
     // motif (inconnu, pas encore valable, expiré, plafond atteint, déjà utilisé) et dit quoi faire.
-    var refusSaisie = (v && !v.valide) ? h(['<div class="spr-code-msg spr-code-refus">', esc(v.message || ''), '</div>',
+    var refusSaisie = (v && !v.valide) ? h(['<div class="spr-code-msg spr-code-refus" id="spr-code-erreur">', esc(v.message || ''), '</div>',
       // Aucune fuite (décision 29/08 : un code réservé à UN AUTRE client répond « inconnu », comme
       // un code qui n'existe pas) — cette note est la même pour tout code inconnu, elle n'apprend
       // donc rien sur le code saisi ; elle évite juste qu'un client à qui un code a été réservé
@@ -608,7 +631,7 @@
         '<button class="spr-btn spr-code-btn" id="spr-code-retirer">Retirer</button></div>',
         msg ? h(['<div class="spr-code-msg ', msg.classe, '">', esc(msg.texte), '</div>']) : ''])
       : h(['<div class="spr-code-row">',
-        '<input type="text" id="spr-code-input" placeholder="Votre code" autocomplete="off" value="', esc(state.codePromoSaisie), '">',
+        '<input type="text" id="spr-code-input" placeholder="Votre code" autocomplete="off"', attrsRefus(v && !v.valide && !v.corrige, 'spr-code-erreur'), ' value="', esc(state.codePromoSaisie), '">',
         '<button class="spr-btn spr-code-btn" id="spr-code-appliquer"', state.codePromoLoading ? ' disabled' : '', '>',
         state.codePromoLoading ? 'Vérification…' : 'Appliquer', '</button></div>', refusSaisie]);
     return h(['<div class="spr-code-box">',
@@ -1016,6 +1039,46 @@
     }
   }
 
+  // (2.7.12) Les champs refusés portent aria-invalid et renvoient à LEUR message (aria-describedby), à
+  // chaque rendu tant que le bandeau est là. Les deux partent dès que le champ est corrigé, y compris
+  // pour les rendus suivants. Le bandeau vaut message du champ, sauf quand il en nomme plusieurs
+  // (« une date et un effectif ») : chaque champ vide a alors le sien, lu mais pas affiché.
+  function marquerRefus() {
+    var refus = state.refus;
+    if (!refus || !state.error || refus.message !== state.error) { state.refus = null; return; }
+    refus.ids.forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      var precis = null;
+      if (refus.vides) {
+        var etiquette = root.querySelector('label[for="' + id + '"]');
+        precis = document.createElement('span');
+        precis.id = id + '-erreur';
+        precis.className = 'spr-lu-seulement';
+        precis.textContent = SPR_A11Y.aRenseigner.replace('{champ}', etiquette ? etiquette.textContent.replace(/ \*$/, '') : SPR_A11Y.ceChamp);
+        el.parentNode.appendChild(precis);
+      }
+      el.setAttribute('aria-invalid', 'true');
+      el.setAttribute('aria-describedby', precis ? precis.id : 'spr-erreur');
+      var lever = function () {
+        if (!champCorrige(id, el)) return;
+        refus.ids = refus.ids.filter(function (x) { return x !== id; });
+        el.removeAttribute('aria-invalid');
+        el.removeAttribute('aria-describedby');
+        if (precis && precis.parentNode) precis.parentNode.removeChild(precis);
+        el.removeEventListener('input', lever);
+      };
+      el.addEventListener('input', lever);
+    });
+  }
+  function champCorrige(id, el) {
+    if (el.getAttribute('role') === 'radiogroup') return true;
+    if (id === 'spr-c-siret') return /^\d{14}$/.test(el.value.trim());
+    if (id === 'spr-c-telephone') return !telephoneRefus(el.value);
+    if (id === 'spr-pause-effectif') return parseInt(el.value, 10) >= 1;
+    return renseigne(el.value);
+  }
+
   function render() {
     var focusAvant = repererFocus();
     // L'étape « paiement Stripe » (7) réutilise le point d'étape « Paiement » (4) dans le fil.
@@ -1037,7 +1100,8 @@
     else if (state.step === 6) body = renderStepConfirmation();
     else if (state.step === 7) body = renderStepPaiementStripe();
 
-    var errorHtml = state.error ? h(['<div class="spr-banner spr-error">', esc(state.error), '</div>']) : '';
+    // (2.7.12) Fenêtre de pause ouverte : le message s'affiche DANS la fenêtre, qui cachait le bandeau.
+    var errorHtml = state.pauseModal ? '' : bandeauErreur();
     // (2.3.0) Jeton refusé par le serveur : dit tant que le client n'est pas reconnu, jusqu'à l'envoi.
     var avisConnexionHtml = (state.avisConnexion && !state.identifie && state.step < 6)
       ? h(['<div class="spr-banner spr-info spr-avis-connexion" role="status">', esc(state.avisConnexion), '</div>']) : '';
@@ -1057,6 +1121,7 @@
     root.innerHTML = (state.step < 6 || state.step === 7 ? stepsHtml : '') + errorHtml + avisConnexionHtml + avisHtml + body + undoHtml + modalHtml;
     etapeRendue = state.step;
     bindEvents();
+    marquerRefus();
     rendreFocus(focusAvant);
     annoncer();
   }
@@ -1514,7 +1579,7 @@
 
     return h(['<div class="spr-modal-overlay" id="spr-pause-modal-overlay"><div class="spr-modal">',
       '<div class="spr-modal-title">', m.editKey ? 'Modifier la pause' : 'Ajouter une pause', '</div>',
-      mentionObligatoire(),
+      bandeauErreur(), mentionObligatoire(),
       '<div class="spr-field"><label for="spr-pause-formule">Formule</label><select id="spr-pause-formule">',
       cat.pauses.map(function (p) {
         return '<option value="' + p.id + '"' + (String(p.id) === String(m.formule_id) ? ' selected' : '') + '>' + esc(p.nom) + '</option>';
@@ -1559,6 +1624,7 @@
   function ouvrirModalePause(editKey) {
     var cat = state.optionsCatalogue;
     if (!cat || !cat.pauses.length) return;
+    state.error = null;
     if (editKey) {
       var pz = state.pauses.filter(function (x) { return x.key === editKey; })[0];
       if (!pz) return;
@@ -1577,6 +1643,7 @@
 
   function fermerModalePause() {
     state.pauseModal = null;
+    state.error = null;
     render();
   }
 
@@ -1590,8 +1657,11 @@
     var formule = cat.pauses.filter(function (p) { return p.id === formuleId; })[0];
     var effectif = parseInt(document.getElementById('spr-pause-effectif').value, 10);
     var heure = document.getElementById('spr-pause-heure').value;
-    if (!formule) { state.error = 'Choisissez une formule.'; render(); return; }
-    if (!effectif || effectif < 1) { state.error = formule.unite_facturation === 'forfait' ? 'Indiquez un nombre de lots valide.' : 'Indiquez un effectif valide.'; render(); return; }
+    if (!formule) { refusContact('Choisissez une formule.', 'spr-pause-formule'); return; }
+    if (!effectif || effectif < 1) {
+      refusContact(formule.unite_facturation === 'forfait' ? 'Indiquez un nombre de lots valide.' : 'Indiquez un effectif valide.', 'spr-pause-effectif');
+      return;
+    }
     if (!renseigne(heure)) { refusContact('Choisissez une heure pour la pause.', 'spr-pause-heure'); return; }
     state.error = null;
 
@@ -1879,11 +1949,24 @@
   // 🔴 LE FOCUS VIENT APRES `render()`, ET L'ORDRE EST LA DECISION : `render()` REECRIT le HTML
   // de l'etape, donc l'element focalise avant lui est jete et le focus part avec. C'est ce que
   // `focusCgps()` fait deja, dans cet ordre, et pour cette raison.
-  function refusContact(message, idChamp) {
+  // (2.7.12) `champs` : TOUS les champs que le message vise (aria-invalid, cf. marquerRefus) ; le focus
+  // va au premier. Un groupe de boutons radio porte la marque, son premier bouton reçoit le focus.
+  // `vides` : le message nomme plusieurs champs, chacun reçoit le sien.
+  function refusContact(message, champs, vides) {
+    var ids = [].concat(champs);
     state.error = message;
+    state.refus = { message: message, ids: ids, vides: !!vides };
     render();
-    var el = document.getElementById(idChamp);
+    focusChamp(ids[0]);
+  }
+  function focusChamp(id) {
+    var el = document.getElementById(id);
+    if (el && el.getAttribute('role') === 'radiogroup') el = el.querySelector('input');
     if (el && el.focus) el.focus();
+  }
+  // Parmi [[valeur, id], …], les ids des valeurs vides.
+  function idsVides(paires) {
+    return paires.filter(function (p) { return !renseigne(p[0]); }).map(function (p) { return p[1]; });
   }
 
   // ---- Bloc coordonnées d'un NOUVEAU client (30/08, chantier SIRET dans le tunnel) ----
@@ -1895,7 +1978,7 @@
   function renderContactNouveauClient() {
     var typeHtml = h([mentionObligatoire(), '<div class="spr-field">',
       '<label id="spr-c-type-label">Vous réservez en tant que *</label>',
-      '<div class="spr-payment-choice" role="radiogroup" aria-labelledby="spr-c-type-label">',
+      '<div class="spr-payment-choice" role="radiogroup" id="spr-c-type" aria-labelledby="spr-c-type-label">',
       '<label class="spr-payment-option', state.contact.type === 'professionnel' ? ' spr-selected' : '', '">',
       '<input type="radio" name="spr-c-type" required value="professionnel"', state.contact.type === 'professionnel' ? ' checked' : '', '>',
       '<div class="spr-po-title">Professionnel</div></label>',
@@ -1935,10 +2018,10 @@
         panneauConnu = h(['<div class="spr-identify-box">',
           '<div class="spr-identify-title">Ce SIRET a déjà un compte chez nous.</div>',
           '<div class="spr-identify-sub">Saisissez votre adresse email — nous vous envoyons un lien pour réserver (valable 2 heures).</div>',
-          '<div class="spr-identify-row"><input type="email" id="spr-siret-connu-email" aria-label="', esc(SPR_A11Y.email), '" autocomplete="email" placeholder="votre@email.fr" value="', esc(state.siretConnuEmail), '">',
+          '<div class="spr-identify-row"><input type="email" id="spr-siret-connu-email" aria-label="', esc(SPR_A11Y.email), '" autocomplete="email" placeholder="votre@email.fr"', attrsRefus(state.siretConnuMessage && state.siretConnuMessage.type === 'erreur' && !state.siretConnuMessage.corrige, 'spr-siret-connu-erreur'), ' value="', esc(state.siretConnuEmail), '">',
           '<button class="spr-btn" id="spr-btn-siret-connu-envoyer"', state.siretConnuLoading ? ' disabled' : '', '>',
           state.siretConnuLoading ? 'Vérification…' : 'Recevoir mon lien', '</button></div>',
-          state.siretConnuMessage ? h(['<div class="spr-hint', state.siretConnuMessage.type === 'erreur' ? ' spr-hint-indispo' : '', '">', esc(state.siretConnuMessage.text), '</div>']) : '',
+          state.siretConnuMessage ? h(['<div class="spr-hint', state.siretConnuMessage.type === 'erreur' ? ' spr-hint-indispo" id="spr-siret-connu-erreur' : '', '">', esc(state.siretConnuMessage.text), '</div>']) : '',
           '</div>']);
       }
       return h(['<div class="spr-contact-nouveau">', typeHtml,
@@ -2004,13 +2087,13 @@
     // Le refus DU SERVEUR prime sur le rappel local : s'il a parle, c'est sa phrase qui compte.
     var messageHtml = '';
     if (state.cgpsRefus) {
-      messageHtml = h(['<div class="spr-hint spr-hint-indispo">', esc(state.cgpsRefus), '</div>']);
+      messageHtml = h(['<div class="spr-hint spr-hint-indispo" id="spr-cgps-erreur">', esc(state.cgpsRefus), '</div>']);
     } else if (state.cgpsManquante) {
-      messageHtml = h(['<div class="spr-hint spr-hint-indispo">Merci d\'accepter les conditions ',
+      messageHtml = h(['<div class="spr-hint spr-hint-indispo" id="spr-cgps-erreur">Merci d\'accepter les conditions ',
         'générales de prestations de services pour envoyer votre demande.</div>']);
     }
     return h([mentionObligatoire(), '<div class="spr-nanr-box', state.cgpsAcceptees ? ' spr-selected' : '', '">',
-      '<input type="checkbox" id="spr-cgps-toggle" required aria-labelledby="spr-cgps-texte"', state.cgpsAcceptees ? ' checked' : '', '>',
+      '<input type="checkbox" id="spr-cgps-toggle" required aria-labelledby="spr-cgps-texte"', attrsRefus(!!messageHtml, 'spr-cgps-erreur'), state.cgpsAcceptees ? ' checked' : '', '>',
       '<div><div class="spr-po-title" id="spr-cgps-texte">',
       '<label for="spr-cgps-toggle">J\'ai lu et j\'accepte les </label>', lien, ' *',
       '</div></div>',
@@ -2320,6 +2403,7 @@
       // champ vivant au clic (cf. appliquerCodePromo) : un clic direct sur « Appliquer » sans
       // quitter le champ ne déclenche pas forcément son onchange.
       if (byId('spr-code-input')) {
+        leverALaSaisie(byId('spr-code-input'), state.codePromoVerdict);
         byId('spr-code-input').onchange = function (e) { state.codePromoSaisie = e.target.value; };
         byId('spr-code-input').onkeydown = function (e) {
           if (e.key === 'Enter') { e.preventDefault(); appliquerCodePromo(); }
@@ -2367,6 +2451,7 @@
       if (byId('spr-btn-siret-lookup')) byId('spr-btn-siret-lookup').onclick = doSiretLookup;
       if (byId('spr-siret-connu-email')) byId('spr-siret-connu-email').onchange = function (e) { state.siretConnuEmail = e.target.value; };
       if (byId('spr-btn-siret-connu-envoyer')) byId('spr-btn-siret-connu-envoyer').onclick = doSiretConnuEnvoyer;
+      if (byId('spr-siret-connu-email')) leverALaSaisie(byId('spr-siret-connu-email'), state.siretConnuMessage);
       if (byId('spr-siret-connu-retour')) byId('spr-siret-connu-retour').onclick = function (e) {
         e.preventDefault();
         state.siretLookup = null; state.siretConnuEmail = ''; state.siretConnuMessage = null;
@@ -2382,8 +2467,7 @@
         if (!state.identifie) {
           // §1 — un champ, pas une déduction : le choix doit être fait avant tout le reste.
           if (!state.contact.type) {
-            state.error = 'Merci d\'indiquer si vous réservez en tant que professionnel ou particulier.';
-            render();
+            refusContact('Merci d\'indiquer si vous réservez en tant que professionnel ou particulier.', 'spr-c-type');
             return;
           }
           if (state.contact.type === 'professionnel') {
@@ -2401,8 +2485,8 @@
             // manque -- un message qui nomme trois champs sans dire lequel fait relire les trois.
             if (!renseigne(state.contact.raison_sociale) || !renseigne(state.contact.adresse_facturation) || !renseigne(state.contact.email)) {
               refusContact('Merci de renseigner au moins la raison sociale, l\'adresse de facturation et l\'email.',
-                !renseigne(state.contact.raison_sociale) ? 'spr-c-raison'
-                  : (!renseigne(state.contact.adresse_facturation) ? 'spr-c-adresse' : 'spr-c-email'));
+                idsVides([[state.contact.raison_sociale, 'spr-c-raison'],
+                  [state.contact.adresse_facturation, 'spr-c-adresse'], [state.contact.email, 'spr-c-email']]), true);
               return;
             }
             // (09/11/2026, 2.0.5, demande d'Olivier) LE NOM DU CONTACT -- NOUVELLE OBLIGATION.
@@ -2422,7 +2506,7 @@
             // (09/11/2026, 2.0.5) « Nom complet » d'un particulier EST `raison_sociale` : cette
             // garde le rendait deja obligatoire. Seuls le `trim()` et le focus sont nouveaux.
             refusContact('Merci de renseigner au moins votre nom et votre email.',
-              !renseigne(state.contact.raison_sociale) ? 'spr-c-raison' : 'spr-c-email');
+              idsVides([[state.contact.raison_sociale, 'spr-c-raison'], [state.contact.email, 'spr-c-email']]), true);
             return;
           }
           // (30/08 soir, correctif post-test Olivier) — telephone obligatoire, pro ET particulier :
@@ -2485,12 +2569,12 @@
     // (2.4.0, PLAN 1.752) « Renseigné » = non blanc après trim(), pas la vérité JavaScript d'une
     // chaîne (' ' est vraie) ; le focus se pose APRÈS render(), sur le premier champ qui manque.
     if (!renseigne(s.date) || !renseigne(s.capaciteMin)) {
-      refusContact('Merci de renseigner une date et un effectif.', !renseigne(s.date) ? 'spr-date' : 'spr-capacite');
+      refusContact('Merci de renseigner une date et un effectif.', idsVides([[s.date, 'spr-date'], [s.capaciteMin, 'spr-capacite']]), true);
       return Promise.resolve();
     }
     var estHeure = s.unite === 'heure';
     if (estHeure && (!renseigne(s.heureDebut) || !renseigne(s.heureFin))) {
-      refusContact('Merci de renseigner une heure de début et de fin.', !renseigne(s.heureDebut) ? 'spr-heure-debut' : 'spr-heure-fin');
+      refusContact('Merci de renseigner une heure de début et de fin.', idsVides([[s.heureDebut, 'spr-heure-debut'], [s.heureFin, 'spr-heure-fin']]), true);
       return Promise.resolve();
     }
     state.loading = true;
@@ -2594,22 +2678,20 @@
   function doRechercheMulti(conserverEtape) {
     var s = state.search;
     if (!renseigne(s.date) || !renseigne(s.capaciteMin)) {
-      refusContact('Merci de renseigner une date et un effectif.', !renseigne(s.date) ? 'spr-date' : 'spr-capacite');
+      refusContact('Merci de renseigner une date et un effectif.', idsVides([[s.date, 'spr-date'], [s.capaciteMin, 'spr-capacite']]), true);
       return Promise.resolve();
     }
     var toutesDates = [{ date: s.date, unite: s.unite, demiPeriode: s.demiPeriode }].concat(state.datesSupp);
-    for (var i = 0; i < toutesDates.length; i++) {
-      if (!renseigne(toutesDates[i].date)) {
-        state.error = 'Merci de renseigner toutes les dates ajoutées, ou de retirer celles qui sont vides.';
-        render();
-        return Promise.resolve();
-      }
+    var datesVides = idsVides(state.datesSupp.map(function (d) { return [d.date, 'spr-md-date-' + d.key]; }));
+    if (datesVides.length) {
+      refusContact('Merci de renseigner toutes les dates ajoutées, ou de retirer celles qui sont vides.', datesVides, true);
+      return Promise.resolve();
     }
     var vues = {};
     for (var k = 0; k < toutesDates.length; k++) {
       if (vues[toutesDates[k].date]) {
-        state.error = 'Chaque date ne peut être ajoutée qu\'une seule fois.';
-        render();
+        // La première occurrence est juste : c'est la répétition, toujours une date ajoutée, qui est refusée.
+        refusContact('Chaque date ne peut être ajoutée qu\'une seule fois.', 'spr-md-date-' + toutesDates[k].key);
         return Promise.resolve();
       }
       vues[toutesDates[k].date] = true;
@@ -2792,6 +2874,7 @@
     if (!saisie) {
       state.codePromoVerdict = { valide: false, motif: 'vide', message: 'Merci de saisir un code, ou continuez sans code.' };
       render();
+      focusChamp('spr-code-input');
       return Promise.resolve();
     }
     state.codePromoLoading = true;
@@ -2811,6 +2894,7 @@
         // Rejouer seulement s'il y a un code à faire entrer, ou un code à faire sortir des prix.
         if (state.codePromo || avait) return relancerRechercheCode();
         render();
+        focusChamp('spr-code-input');
         return undefined;
       })
       .catch(function (err) {
@@ -3106,6 +3190,7 @@
         state.siretConnuLoading = false;
         state.siretConnuMessage = { type: 'erreur', text: "Nous ne reconnaissons pas cette adresse. Vous pouvez nous appeler au 05 46 50 46 86." };
         render();
+        focusChamp('spr-siret-connu-email');
         return;
       }
       saveSnapshot();

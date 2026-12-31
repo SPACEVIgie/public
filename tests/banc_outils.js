@@ -42,8 +42,18 @@ function monter(o) {
   const location = { search: o.recherche || '', pathname: '/reserver/', hash: '', protocol: 'https:', host: 'site.test',
     href: 'https://site.test/reserver/' + (o.recherche || '') };
   const history = { state: null, replaceState(s, t, u) { adresses.push(u); location.search = u.indexOf('?') >= 0 ? u.slice(u.indexOf('?')) : ''; } };
+  const champs = { html: null, vus: {} };
   const document = {
-    getElementById(id) { return id === 'space-reservation-app' ? root : null; },
+    // o.champs : un élément factice par id présent à l'écran, neuf à chaque rendu (comme le vrai DOM).
+    getElementById(id) {
+      if (id === 'space-reservation-app') return root;
+      if (!o.champs || root.innerHTML.indexOf(' id="' + id + '"') < 0) return null;
+      if (champs.html !== root.innerHTML) { champs.html = root.innerHTML; champs.vus = {}; }
+      return champs.vus[id] || (champs.vus[id] = Object.assign(element(), { parentNode: element(),
+        value: '', ecoutes: {}, addEventListener(t, f) { this.ecoutes[t] = f; },
+        removeAttribute(k) { delete this.attrs[k]; }, focus() { document.activeElement = this; },
+      }));
+    },
     querySelector() { return null; }, querySelectorAll() { return []; },
     addEventListener() {}, createElement() { const e = element(); zone.push(e); return e; },
     body: element(), head: element(), documentElement: element(),
@@ -63,9 +73,10 @@ function monter(o) {
   let source = fs.readFileSync(path.join(o.racine, 'assets', 'tunnel.js'), 'utf8');
   const fin = '  init();\n})();';
   if (source.split(fin).length !== 2) throw new Error('fin de fichier inattendue');
-  source = source.replace(fin, '  window.__banc = { state: state, render: render, doPayer: (typeof doPayer === "function" ? doPayer : null), rechercherMulti: doRechercheMulti, montant: montantSelection, montantHt: montantSelectionHt, payload: construirePayload, ajouterDate: ajouterDateSupp, optionsPaiement: chargerOptionsPaiement, reserver: doReserver };\n' + fin);
+  source = source.replace(fin, '  window.__banc = { state: state, render: render, doPayer: (typeof doPayer === "function" ? doPayer : null), rechercherMulti: doRechercheMulti, montant: montantSelection, montantHt: montantSelectionHt, payload: construirePayload, ajouterDate: ajouterDateSupp, optionsPaiement: chargerOptionsPaiement, reserver: doReserver, rechercher: doRecherche };\n' + fin);
   vm.runInContext(source, vm.createContext(window), { filename: 'tunnel.js' });
   return {
+    champ(id) { return document.getElementById(id); }, actif() { return document.activeElement; },
     root, session, local, appels, adresses, journal, prise: window.__banc,
     titre() { const t = root.querySelector('.spr-title'); return t ? t.textContent : null; },
     texte() { return decoder(root.innerHTML.replace(/<\/div>/g, ' </div>')).replace(/\s+/g, ' '); },

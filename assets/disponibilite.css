@@ -35,7 +35,7 @@
 
 .spd-field { margin-bottom: var(--sresa-espace-14, 14px); }
 .spd-field:last-child { margin-bottom: 0; }
-.spd-field label { display: block; font-size: 12px; font-weight: 700; color: var(--spd-text-soft); text-transform: uppercase; letter-spacing: .03em; margin-bottom: var(--sresa-espace-6, 6px); }
+.spd-field label, .spd-field .spd-etiquette { display: block; font-size: 12px; font-weight: 700; color: var(--spd-text-soft); text-transform: uppercase; letter-spacing: .03em; margin-bottom: var(--sresa-espace-6, 6px); }
 .spd-field select, .spd-field input {
   width: 100%; padding: var(--sresa-espace-10, 10px) var(--sresa-espace-12, 12px); border: 1px solid var(--spd-border); border-radius: var(--sresa-rayon-9, 9px);
   font-size: 14px; font-family: inherit; color: var(--spd-text); background: var(--sresa-couleur-blanc, #fff);

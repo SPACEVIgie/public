@@ -298,15 +298,22 @@
     bind();
   }
 
+  var EMAIL_MANQUANT = 'Merci de renseigner votre email.';
+  // (2.7.12) Nom du champ e-mail (il n'avait que son exemple grisé), et refus rattaché au champ.
+  function attrsEmail() {
+    return ' aria-label="Adresse e-mail" autocomplete="email"'
+      + (state.erreur === EMAIL_MANQUANT ? ' aria-invalid="true" aria-describedby="spme-erreur"' : '');
+  }
+
   function renderEmail() {
     return h(['<div class="spme-card">',
       '<div class="spme-title">Mon espace S-PACE</div>',
       '<p class="spme-text">Retrouvez vos réservations, leur statut et vos demandes d\'annulation. ',
       'Indiquez votre email, vous recevez un lien de connexion valable 2 heures — aucun mot de passe.</p>',
       state.info ? h(['<div class="spme-banner spme-ok">', esc(state.info), '</div>']) : '',
-      state.erreur ? h(['<div class="spme-banner spme-error">', esc(state.erreur), '</div>']) : '',
+      state.erreur ? h(['<div class="spme-banner spme-error" id="spme-erreur">', esc(state.erreur), '</div>']) : '',
       '<div class="spme-identify-row">',
-      '<input type="email" class="spme-email-input" placeholder="votre@email.fr" value="', esc(state.email), '">',
+      '<input type="email" class="spme-email-input"', attrsEmail(), ' placeholder="votre@email.fr" value="', esc(state.email), '">',
       '<button class="spme-btn spme-primary spme-btn-envoyer"', state.loading ? ' disabled' : '', '>',
       state.loading ? 'Envoi…' : 'Recevoir mon lien', '</button>',
       '</div></div>']);
@@ -322,10 +329,10 @@
   function renderErreur() {
     return h(['<div class="spme-card">',
       '<div class="spme-title">Mon espace S-PACE</div>',
-      '<div class="spme-banner spme-error">', esc(state.erreur || 'Lien invalide ou expiré.'), '</div>',
+      '<div class="spme-banner spme-error" id="spme-erreur">', esc(state.erreur || 'Lien invalide ou expiré.'), '</div>',
       '<p class="spme-text">Redemandez un lien de connexion ci-dessous.</p>',
       '<div class="spme-identify-row">',
-      '<input type="email" class="spme-email-input" placeholder="votre@email.fr" value="', esc(state.email), '">',
+      '<input type="email" class="spme-email-input"', attrsEmail(), ' placeholder="votre@email.fr" value="', esc(state.email), '">',
       '<button class="spme-btn spme-primary spme-btn-envoyer"', state.loading ? ' disabled' : '', '>',
       state.loading ? 'Envoi…' : 'Recevoir mon lien', '</button>',
       '</div></div>']);
@@ -491,10 +498,10 @@
     }
     return h(['<div class="spme-jours-gestion">', lignes,
       '<div class="spme-identify-title" style="margin-top:10px;">Ajouter une pause</div>',
-      '<select class="spme-select spme-pause-formule" data-jour-id="', jourId, '">', options, '</select>',
+      '<select class="spme-select spme-pause-formule" aria-label="Formule de la pause" data-jour-id="', jourId, '">', options, '</select>',
       '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">',
-      '<input type="time" class="spme-pause-heure" data-jour-id="', jourId, '" value="10:30">',
-      '<input type="number" min="1" class="spme-effectif-input spme-pause-effectif" data-jour-id="', jourId, '" placeholder="Effectif">',
+      '<input type="time" class="spme-pause-heure" aria-label="Heure de la pause" data-jour-id="', jourId, '" value="10:30">',
+      '<input type="number" min="1" class="spme-effectif-input spme-pause-effectif" aria-label="Effectif de la pause" data-jour-id="', jourId, '" placeholder="Effectif">',
       '<button class="spme-btn spme-btn-pause-ajout-demander" data-jour-id="', jourId, '">Ajouter cette pause</button>',
       '</div>', ajoutZone, '</div>']);
   }
@@ -514,8 +521,8 @@
       ? '<div class="spme-banner spme-info">Les consignes de préparation ont déjà été envoyées pour cette réservation — notre équipe vous confirmera le nouvel aménagement si nécessaire.</div>'
       : '';
     return h(['<div class="spme-jours-gestion">', avert,
-      '<label class="spme-identify-title">Aménagement de la salle</label>',
-      '<select class="spme-select spme-amenagement-select" data-jour-id="', jourId, '">', options, '</select>',
+      '<label class="spme-identify-title" for="spme-amenagement-', jourId, '">Aménagement de la salle</label>',
+      '<select class="spme-select spme-amenagement-select" id="spme-amenagement-', jourId, '" data-jour-id="', jourId, '">', options, '</select>',
       '<button class="spme-btn spme-btn-amenagement-maj" data-jour-id="', jourId, '" style="margin-top:8px;">Mettre à jour</button>',
       '</div>']);
   }
@@ -860,7 +867,7 @@
         annulee ? '' : h(['<span class="spme-badge spme-badge-sm">', esc(LABELS_JOUR[j.statut_jour] || j.statut_jour || ''), '</span>']),
         '</div>',
         core && !annulee ? h(['<div class="spme-jour-gestes">',
-          '<input type="number" min="0" class="spme-effectif-input" data-jour-id="', j.id, '" value="', esc(valeur), '"', peutEditerEffectif ? '' : ' disabled', '>',
+          '<input type="number" min="0" class="spme-effectif-input" aria-label="Effectif du ', esc(formatDateFr(j.date_jour)), '" data-jour-id="', j.id, '" value="', esc(valeur), '"', peutEditerEffectif ? '' : ' disabled', '>',
           '<button class="spme-btn spme-btn-effectif" data-jour-id="', j.id, '"', peutEditerEffectif ? '' : ' disabled', '>Mettre à jour</button>',
           afficherBoutonSuppr ? h(['<button class="spme-btn spme-btn-danger spme-btn-jour-suppr" data-jour-id="', j.id, '">Supprimer ce jour</button>']) : '',
           '</div>',
@@ -885,7 +892,7 @@
     } else if (peutAnnuler) {
       blocAnnulation = h(['<div class="spme-annuler-box">',
         '<div class="spme-identify-title">Demander l\'annulation</div>',
-        '<textarea class="spme-motif" rows="2" placeholder="Motif (optionnel)">', esc(state.annulationMotif), '</textarea>',
+        '<textarea class="spme-motif" aria-label="Motif (optionnel)" rows="2" placeholder="Motif (optionnel)">', esc(state.annulationMotif), '</textarea>',
         '<button class="spme-btn spme-btn-annuler"', state.loading ? ' disabled' : '', '>',
         state.loading ? 'Envoi…' : "Demander l'annulation", '</button>',
         '</div>']);
@@ -1004,11 +1011,14 @@
     var input = root.querySelector('.spme-email-input');
     var email = input ? input.value.trim() : '';
     if (!email) {
-      state.erreur = 'Merci de renseigner votre email.';
+      state.erreur = EMAIL_MANQUANT;
       render();
       // (2.7.11, PLAN 1.752) Le focus revient sur le champ, après render() qui réécrit l'écran.
       var champ = root.querySelector('.spme-email-input');
-      if (champ) champ.focus();
+      if (champ) {
+        champ.focus();
+        champ.addEventListener('input', function () { champ.removeAttribute('aria-invalid'); champ.removeAttribute('aria-describedby'); });
+      }
       return;
     }
     state.email = email;
