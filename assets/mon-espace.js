@@ -299,10 +299,13 @@
   }
 
   var EMAIL_MANQUANT = 'Merci de renseigner votre email.';
+  // (2.7.13) Même règle et même phrase que dans le tunnel (assets/tunnel.js, emailRefus).
+  var EMAIL_INVALIDE = 'Merci d\'indiquer une adresse e-mail valide, par exemple nom@exemple.fr.';
+  var EMAIL_SERVEUR = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/;
   // (2.7.12) Nom du champ e-mail (il n'avait que son exemple grisé), et refus rattaché au champ.
   function attrsEmail() {
     return ' aria-label="Adresse e-mail" autocomplete="email"'
-      + (state.erreur === EMAIL_MANQUANT ? ' aria-invalid="true" aria-describedby="spme-erreur"' : '');
+      + (state.erreur && (state.erreur === EMAIL_MANQUANT || state.erreur === EMAIL_INVALIDE) ? ' aria-invalid="true" aria-describedby="spme-erreur"' : '');
   }
 
   function renderEmail() {
@@ -1010,14 +1013,15 @@
   function doIdentify() {
     var input = root.querySelector('.spme-email-input');
     var email = input ? input.value.trim() : '';
-    if (!email) {
-      state.erreur = EMAIL_MANQUANT;
+    if (!EMAIL_SERVEUR.test(email)) {
+      state.erreur = email ? EMAIL_INVALIDE : EMAIL_MANQUANT;
+      state.email = email;
       render();
       // (2.7.11, PLAN 1.752) Le focus revient sur le champ, après render() qui réécrit l'écran.
       var champ = root.querySelector('.spme-email-input');
       if (champ) {
         champ.focus();
-        champ.addEventListener('input', function () { champ.removeAttribute('aria-invalid'); champ.removeAttribute('aria-describedby'); });
+        champ.addEventListener('input', function () { if (!EMAIL_SERVEUR.test(champ.value.trim())) return; champ.removeAttribute('aria-invalid'); champ.removeAttribute('aria-describedby'); });
       }
       return;
     }

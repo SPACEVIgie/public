@@ -95,6 +95,11 @@ const ECRANS = [
     dit(marque(m, 'spr-c-type', false), 'professionnel ou particulier non choisi : groupe marqué');
     s.contact.type = 'particulier'; m.prise.render(); m.champ('spr-btn-continuer4').onclick();
     dit(marque(m, 'spr-c-raison') && marque(m, 'spr-c-email') && !marque(m, 'spr-c-telephone'), 'particulier : nom et e-mail marqués');
+    for (const [mail, passe] of [['abc', false], ['a@b', false], ['a b@c.fr', false], [' nom@exemple.fr ', true], ['a+b@sous.exemple.com', true]]) {
+      Object.assign(s.contact, { raison_sociale: 'Marie', email: mail, telephone: '0612345678' }); s.step = 4; s.error = null; m.prise.render();
+      m.champ('spr-btn-continuer4').onclick();
+      dit(passe ? s.step === 5 : s.step === 4 && marque(m, 'spr-c-email', false) && /nom@exemple\.fr/.test(s.error), 'e-mail « ' + mail + ' » ' + (passe ? 'accepté' : 'refusé avec un exemple'), [s.step, s.error]);
+    }
     m = monter({ racine, champs: true }); s = m.prise.state; base(s); s.step = 5; m.prise.render();
     const casse = () => /id="spr-cgps-toggle"[^>]*aria-invalid="true" aria-describedby="spr-cgps-erreur"/.test(m.root.innerHTML) && /id="spr-cgps-erreur"/.test(m.root.innerHTML);
     dit(!casse(), 'conditions générales : rien avant l\'envoi');

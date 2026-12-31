@@ -4,7 +4,7 @@ Tags: réservation, salles, coworking
 Requires at least: 5.5
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.7.12
+Stable tag: 2.7.13
 License: GPLv2 or later
 
 Tunnel de réservation en ligne pour S-PACE Business Center.
@@ -66,6 +66,12 @@ dans `[space_mon_espace]` pour l'effacer avant).
   tunnel, ce contrôle n'a lieu qu'à la confirmation, pas à la recherche.
 
 == Changelog ==
+
+= 2.7.13 =
+* Une adresse e-mail mal écrite est refusée dès la saisie, avec un exemple : coordonnées, lien de
+  connexion, liste d'attente et « mon espace ».
+* Fenêtre « Ajouter une pause » : le curseur va au premier champ et reste dans la fenêtre, Échap la
+  ferme, puis il revient au bouton d'origine. Elle est annoncée comme une boîte de dialogue nommée.
 
 = 2.7.12 =
 * Tunnel : un champ refusé est signalé comme erroné et rattaché au message affiché (`aria-invalid`,

@@ -1075,6 +1075,7 @@
     if (el.getAttribute('role') === 'radiogroup') return true;
     if (id === 'spr-c-siret') return /^\d{14}$/.test(el.value.trim());
     if (id === 'spr-c-telephone') return !telephoneRefus(el.value);
+    if (/-email$/.test(id)) return !emailRefus(el.value);
     if (id === 'spr-pause-effectif') return parseInt(el.value, 10) >= 1;
     return renseigne(el.value);
   }
@@ -1504,7 +1505,7 @@
       noteHeurePause(pz) ? '<div class="spr-pause-line-detail spr-pause-line-note">' + esc(noteHeurePause(pz)) + '</div>' : '',
       '</div>',
       '<div class="spr-pause-line-actions">',
-      '<button type="button" class="spr-btn spr-ghost spr-pause-modifier" data-pause-key="', pz.key, '">Modifier</button>',
+      '<button type="button" class="spr-btn spr-ghost spr-pause-modifier" id="spr-pause-modifier-', pz.key, '" data-pause-key="', pz.key, '">Modifier</button>',
       '<button type="button" class="spr-btn spr-ghost spr-pause-supprimer" data-pause-key="', pz.key, '">Supprimer</button>',
       '</div></div>']);
   }
@@ -1577,8 +1578,8 @@
       ? h(['<div class="spr-pause-modal-descriptif">', esc(formule.descriptif), '</div>'])
       : '';
 
-    return h(['<div class="spr-modal-overlay" id="spr-pause-modal-overlay"><div class="spr-modal">',
-      '<div class="spr-modal-title">', m.editKey ? 'Modifier la pause' : 'Ajouter une pause', '</div>',
+    return h(['<div class="spr-modal-overlay" id="spr-pause-modal-overlay"><div class="spr-modal" id="spr-pause-modal" role="dialog" aria-modal="true" aria-labelledby="spr-pause-modal-titre">',
+      '<div class="spr-modal-title" id="spr-pause-modal-titre">', m.editKey ? 'Modifier la pause' : 'Ajouter une pause', '</div>',
       bandeauErreur(), mentionObligatoire(),
       '<div class="spr-field"><label for="spr-pause-formule">Formule</label><select id="spr-pause-formule">',
       cat.pauses.map(function (p) {
@@ -1639,12 +1640,33 @@
       state.pauseModal = { editKey: null, formule_id: premiere.id, nombre_personnes: effectifDefaut, heure_pause: heureParDefautPause() };
     }
     render();
+    focusChamp('spr-pause-formule');
   }
 
+  // (2.7.13) Fenêtre fermée : le focus revient au bouton qui l'a ouverte.
+  function focusApresPause(editKey) {
+    focusChamp(editKey ? 'spr-pause-modifier-' + editKey : 'spr-btn-ajouter-pause');
+  }
+  // Échap ferme ; Tab tourne dans la fenêtre, tant qu'elle est ouverte (aria-modal).
+  document.addEventListener('keydown', function (e) {
+    var fenetre = state.pauseModal ? document.getElementById('spr-pause-modal') : null;
+    if (!fenetre) return;
+    if (e.key === 'Escape') { e.preventDefault(); fermerModalePause(); return; }
+    if (e.key !== 'Tab') return;
+    var champs = fenetre.querySelectorAll('input, select, button');
+    var premier = champs[0], dernier = champs[champs.length - 1], actif = document.activeElement;
+    if (!fenetre.contains(actif) || (e.shiftKey ? actif === premier : actif === dernier)) {
+      e.preventDefault();
+      (e.shiftKey ? dernier : premier).focus();
+    }
+  });
+
   function fermerModalePause() {
+    var editKey = state.pauseModal ? state.pauseModal.editKey : null;
     state.pauseModal = null;
     state.error = null;
     render();
+    focusApresPause(editKey);
   }
 
   function validerModalePause() {
@@ -1678,6 +1700,7 @@
     }
     state.pauseModal = null;
     definirPauses(nouvelles, libelle);
+    focusApresPause(m.editKey);
   }
 
   function supprimerPause(key) {
@@ -1941,6 +1964,24 @@
       return 'Merci d\'indiquer un téléphone où nous pouvons vous joindre (au moins 6 chiffres).';
     }
     return null;
+  }
+
+  // (2.7.13) Même règle que le serveur (`api/sresa/lib/bornesEntrees.js`, MOTIF_EMAIL) : une adresse
+  // mal écrite passait cet écran et n'était refusée qu'à l'envoi. `null` quand la saisie passe.
+  var EMAIL_SERVEUR = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/;
+  function emailRefus(v) {
+    return EMAIL_SERVEUR.test(String(v == null ? '' : v).trim()) ? null
+      : 'Merci d\'indiquer une adresse e-mail valide, par exemple nom@exemple.fr.';
+  }
+  // Champ e-mail seul (lien de connexion, liste d'attente) : vrai si la saisie est refusée. Le rendu
+  // réécrit le champ, on y remet ce que le visiteur avait tapé pour qu'il le corrige.
+  function refuserEmailSeul(email, id) {
+    var message = email ? emailRefus(email) : 'Merci de renseigner votre email.';
+    if (!message) return false;
+    refusContact(message, id);
+    var el = document.getElementById(id);
+    if (el) el.value = email;
+    return true;
   }
 
   // LE REFUS D'UN CHAMP : LE MESSAGE, PUIS LE FOCUS SUR LE CHAMP FAUTIF.
@@ -2509,6 +2550,11 @@
               idsVides([[state.contact.raison_sociale, 'spr-c-raison'], [state.contact.email, 'spr-c-email']]), true);
             return;
           }
+          var refusEmail = emailRefus(state.contact.email);
+          if (refusEmail) {
+            refusContact(refusEmail, 'spr-c-email');
+            return;
+          }
           // (30/08 soir, correctif post-test Olivier) — telephone obligatoire, pro ET particulier :
           // tous les refus de geste espace client renvoient vers "appelez-nous", l'equipe doit donc
           // toujours avoir un numero pour rappeler.
@@ -2925,7 +2971,7 @@
 
   function doListeAttente() {
     var email = document.getElementById('spr-attente-email').value.trim();
-    if (!email) { refusContact('Merci de renseigner votre email.', 'spr-attente-email'); return; }
+    if (refuserEmailSeul(email, 'spr-attente-email')) return;
     var s = state.search;
     var horaires = computeCreneauHoraires();
     api('/tunnel/liste-attente', {
@@ -3116,7 +3162,7 @@
 
   function doIdentify() {
     var email = document.getElementById('spr-identify-email').value.trim();
-    if (!email) { refusContact('Merci de renseigner votre email.', 'spr-identify-email'); return; }
+    if (refuserEmailSeul(email, 'spr-identify-email')) return;
     saveSnapshot();
 
     api('/client/demander-lien', { method: 'POST', body: JSON.stringify({ email: email, redirect_url: PAGE_URL }) })
@@ -3177,7 +3223,7 @@
     var champEmail = document.getElementById('spr-siret-connu-email');
     var email = String((champEmail ? champEmail.value : state.siretConnuEmail) || '').trim();
     state.siretConnuEmail = email;
-    if (!email) { refusContact('Merci de renseigner votre email.', 'spr-siret-connu-email'); return; }
+    if (refuserEmailSeul(email, 'spr-siret-connu-email')) return;
     state.error = null;
     state.siretConnuLoading = true;
     state.siretConnuMessage = null;
