@@ -403,7 +403,7 @@
 
   function renderEmail() {
     return h(['<div class="spme-card">',
-      '<div class="spme-title">Mon espace S-PACE</div>',
+      '<div class="spme-title" role="heading" aria-level="2">Mon espace S-PACE</div>',
       '<p class="spme-text">Retrouvez vos réservations, leur statut et vos demandes d\'annulation. ',
       'Indiquez votre email, vous recevez un lien de connexion valable 2 heures — aucun mot de passe.</p>',
       state.info ? h(['<div class="spme-banner spme-ok">', esc(state.info), '</div>']) : '',
@@ -417,14 +417,14 @@
 
   function renderEnvoye() {
     return h(['<div class="spme-card">',
-      '<div class="spme-title">Mon espace S-PACE</div>',
+      '<div class="spme-title" role="heading" aria-level="2">Mon espace S-PACE</div>',
       '<div class="spme-banner spme-ok">Email envoyé ! Cliquez sur le lien reçu (valable 2 heures) pour retrouver vos réservations ici.</div>',
       '</div>']);
   }
 
   function renderErreur() {
     return h(['<div class="spme-card">',
-      '<div class="spme-title">Mon espace S-PACE</div>',
+      '<div class="spme-title" role="heading" aria-level="2">Mon espace S-PACE</div>',
       '<div class="spme-banner spme-error" id="spme-erreur">', esc(state.erreur || 'Lien invalide ou expiré.'), '</div>',
       '<p class="spme-text">Redemandez un lien de connexion ci-dessous.</p>',
       '<div class="spme-identify-row">',
@@ -465,7 +465,7 @@
   function renderListe() {
     var entete = h(['<div class="spme-header">',
       '<div>',
-      '<div class="spme-title">Mes réservations</div>',
+      '<div class="spme-title" role="heading" aria-level="2">Mes réservations</div>',
       state.moi && state.moi.raison_sociale ? h(['<div class="spme-sub">', esc(state.moi.raison_sociale), '</div>']) : '',
       '</div>',
       renderBoutonsSession(),
@@ -1004,7 +1004,7 @@
       '<button class="spme-btn spme-ghost spme-btn-retour">← Mes réservations</button>',
       renderBoutonsSession(),
       '</div>',
-      '<div class="spme-title" style="margin-top:12px;">', esc(d.espace_nom || 'Réservation'), '</div>',
+      '<div class="spme-title" role="heading" aria-level="2" style="margin-top:12px;">', esc(d.espace_nom || 'Réservation'), '</div>',
       '<div class="spme-sub">', esc(d.numero_devis || ('#' + d.id)), '</div>',
       state.erreur ? h(['<div class="spme-banner spme-error">', esc(state.erreur), '</div>']) : '',
       '<div class="spme-detail-line"><span>Statut</span><span>', esc(LABELS_RESERVATION[d.statut_reservation] || d.statut_reservation), '</span></div>',

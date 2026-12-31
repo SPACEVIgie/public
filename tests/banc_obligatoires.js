@@ -123,6 +123,13 @@ const ECRANS = [
     s.step = 3; s.optionsCatalogue = cat; m.prise.render();
     dit(m.annonce() === 'Étape 3 sur 5 : Options', 'autre étape : pas de résultat', m.annonce());
   }
+  { // (2.7.16) titres d'étape : de vrais titres pour un lecteur d'écran
+    for (const [f, classe, n] of [['tunnel', 'spr-title', 13], ['mon-espace', 'spme-title', 5]]) {
+      const src = fs.readFileSync(path.join(racine, 'assets', f + '.js'), 'utf8');
+      const titres = src.match(new RegExp('<div class="' + classe + '"[^>]*', 'g')) || [];
+      dit(titres.length === n && titres.every((t) => / role="heading" aria-level="2"/.test(t)), f + '.js : ' + n + ' titres de niveau 2', titres);
+    }
+  }
   { // (2.7.12) étiquettes reliées, dans tous les scripts
     for (const f of ['tunnel', 'disponibilite', 'mon-espace', 'barre']) {
       const src = fs.readFileSync(path.join(racine, 'assets', f + '.js'), 'utf8').replace(/^\s*\/\/.*$/gm, '');

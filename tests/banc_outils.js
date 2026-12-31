@@ -17,7 +17,7 @@ function element() {
     querySelectorAll() { return []; },
     querySelector(sel) {
       if (sel !== '.spr-title') return null;
-      const m = /<div class="spr-title">([\s\S]*?)<\/div>/.exec(this.innerHTML);
+      const m = /<div class="spr-title"[^>]*>([\s\S]*?)<\/div>/.exec(this.innerHTML);
       return m ? { textContent: decoder(m[1]) } : null;
     },
   };

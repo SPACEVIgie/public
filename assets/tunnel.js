@@ -1299,7 +1299,7 @@
     // commentaire dans renderIdentifyPrompt() ci-dessus pour le détail du bug corrigé.
 
     return dejaClientHtml + renderIdentifyPrompt() + h(['<div class="spr-card">',
-      '<div class="spr-title">Réserver un espace</div>',
+      '<div class="spr-title" role="heading" aria-level="2">Réserver un espace</div>',
       '<div class="spr-subtitle">Recherchez la disponibilité d\'une salle ou d\'un bureau S-PACE.</div>',
       mentionObligatoire(),
       '<div class="spr-grid-2">',
@@ -1384,7 +1384,7 @@
       // quelle).
       if (multiJours) {
         return identifyBanner + h(['<div class="spr-card">',
-          '<div class="spr-title">Aucune disponibilité</div>',
+          '<div class="spr-title" role="heading" aria-level="2">Aucune disponibilité</div>',
           '<div class="spr-subtitle">Aucune salle n\'est libre sur ces ', (1 + state.datesSupp.length), ' dates. Essayez d\'autres dates, ou laissez-nous vos coordonnées.</div>',
           '<div class="spr-actions spr-end"><button class="spr-btn" id="spr-btn-retour1">← Modifier les dates</button></div>',
           renderListeAttenteBox(),
@@ -1396,7 +1396,7 @@
       // est aussi REMONTÉ au-dessus de la liste d'attente : « un client veut d'abord essayer autre
       // chose » (Olivier) — reste un .spr-btn discret (pas .spr-primary), ce n'est qu'un ORDRE.
       return identifyBanner + h(['<div class="spr-card">',
-        '<div class="spr-title">Aucune disponibilité</div>',
+        '<div class="spr-title" role="heading" aria-level="2">Aucune disponibilité</div>',
         '<div class="spr-subtitle">Aucun espace n\'est libre pour ces critères. Essayez une autre date, ou laissez-nous vos coordonnées.</div>',
         '<div class="spr-actions spr-end"><button class="spr-btn" id="spr-btn-retour1">← Modifier la recherche</button></div>',
         renderListeAttenteBox(),
@@ -1512,7 +1512,7 @@
     }
 
     return identifyBanner + h(['<div class="spr-card">',
-      '<div class="spr-title">Choisissez votre espace</div>',
+      '<div class="spr-title" role="heading" aria-level="2">Choisissez votre espace</div>',
       '<div class="spr-subtitle">', sousTitreDate, ' — ', (d.type_repli || state.search.typeReservation) === 'bureau' ? 'chaque bureau est affiché' : 'chaque salle est affichée', ' à son tarif', multiJours ? ' total' : '', '.</div>',
       repliBanner,
       nanrHtml,
@@ -1612,7 +1612,7 @@
     var identifyBanner = renderIdentifyPrompt();
 
     return identifyBanner + h(['<div class="spr-card">',
-      '<div class="spr-title">Options complémentaires</div>',
+      '<div class="spr-title" role="heading" aria-level="2">Options complémentaires</div>',
       '<div class="spr-subtitle">Facultatif — vous pouvez continuer sans rien sélectionner.</div>',
       nombreDates() > 1 ? '<div class="spr-hint">Les options choisies sont servies et facturées pour chacune de vos ' + nombreDates() + ' dates.</div>' : '',
       pausesHtml, restauRow, amenagementHtml,
@@ -1906,7 +1906,7 @@
       && state.siretLookup && state.siretLookup.deja_client;
 
     return h(['<div class="spr-card">',
-      '<div class="spr-title">Paiement &amp; coordonnées</div>',
+      '<div class="spr-title" role="heading" aria-level="2">Paiement &amp; coordonnées</div>',
       identifBlock,
       '<div class="spr-payment-choice">', paymentHtml, '</div>',
       indispoNote,
@@ -2287,7 +2287,7 @@
     // (31/08, §6) — le badge (et « Gérer mes réservations ») suit désormais le client à TOUTES
     // les étapes, pas seulement 1 à 4.
     return (state.identifie ? renderConnectedChip() : '') + h(['<div class="spr-card">',
-      '<div class="spr-title">Récapitulatif</div>',
+      '<div class="spr-title" role="heading" aria-level="2">Récapitulatif</div>',
       '<div class="spr-recap-line"><span>Espace</span><span>', esc(espace ? espace.nom : ''), espace && espace.surclasse ? ' (plus grande)' : '', '</span></div>',
       dateLignesHtml,
       '<div class="spr-recap-line"><span>Effectif</span><span>', esc(state.search.capaciteMin), ' personnes</span></div>',
@@ -2359,7 +2359,7 @@
     if (state.aRevoir) {
       return chip + h(['<div class="spr-card spr-confirm-box">',
         '<div class="spr-confirm-icon">⏳</div>',
-        '<div class="spr-title">Demande prise en compte</div>',
+        '<div class="spr-title" role="heading" aria-level="2">Demande prise en compte</div>',
         '<div class="spr-subtitle">', esc(state.messageClient || 'Votre demande a bien été prise en compte. Notre équipe revient vers vous très vite pour la confirmer.'),
         r && r.reservation && r.reservation.numero_devis ? h([' Référence : ', esc(r.reservation.numero_devis), '.']) : '',
         '</div>',
@@ -2371,12 +2371,12 @@
     if (verif === 'attente') {
       return chip + h(['<div class="spr-card spr-confirm-box">',
         '<div class="spr-confirm-icon">⏳</div>',
-        '<div class="spr-title">', esc(SPR_PAIEMENT.attente), '</div>',
+        '<div class="spr-title" role="heading" aria-level="2">', esc(SPR_PAIEMENT.attente), '</div>',
         '</div>']);
     }
     if (verif === 'neutre') {
       return chip + h(['<div class="spr-card spr-confirm-box">',
-        '<div class="spr-title">', esc(SPR_PAIEMENT.neutre), '</div>',
+        '<div class="spr-title" role="heading" aria-level="2">', esc(SPR_PAIEMENT.neutre), '</div>',
         encore,
         '</div>']);
     }
@@ -2384,7 +2384,7 @@
       var dit = verif === 'en_cours' ? SPR_PAIEMENT.enCours : (verif === 'clos' ? SPR_PAIEMENT.clos : SPR_PAIEMENT.inconnu);
       return chip + h(['<div class="spr-card spr-confirm-box">',
         '<div class="spr-confirm-icon">⏳</div>',
-        '<div class="spr-title">', esc(dit[0]), '</div>',
+        '<div class="spr-title" role="heading" aria-level="2">', esc(dit[0]), '</div>',
         '<div class="spr-subtitle">', esc(dit[1]), '</div>',
         encore,
         '</div>']);
@@ -2393,7 +2393,7 @@
     var numero = state.numeroDevisPaye || (r && r.reservation ? r.reservation.numero_devis : '');
     return chip + h(['<div class="spr-card spr-confirm-box">',
       '<div class="spr-confirm-icon">✓</div>',
-      '<div class="spr-title">', paye ? esc(SPR_PAIEMENT.confirme) : 'Demande envoyée', '</div>',
+      '<div class="spr-title" role="heading" aria-level="2">', paye ? esc(SPR_PAIEMENT.confirme) : 'Demande envoyée', '</div>',
       '<div class="spr-subtitle">Référence : ', esc(numero), '. ',
       paye ? 'Votre réservation est confirmée.' : 'Vous recevrez une confirmation par email très prochainement.',
       ' Un email vous a été adressé.</div>',
@@ -2413,7 +2413,7 @@
     var montantHt = fmtMontantTotalHt();
     // (31/08, §6) — badge/lien à toutes les étapes, y compris le paiement Stripe.
     return (state.identifie ? renderConnectedChip() : '') + h(['<div class="spr-card">',
-      '<div class="spr-title">Paiement sécurisé</div>',
+      '<div class="spr-title" role="heading" aria-level="2">Paiement sécurisé</div>',
       '<div class="spr-subtitle">', montantTtc ? ('Montant à régler : ' + montantTtc + '.') : '',
       montantHt ? h([' <span class="spr-montant-ht-info">(dont ', montantHt, ')</span>']) : '',
       ' Paiement par carte via Stripe.</div>',

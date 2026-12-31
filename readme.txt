@@ -4,7 +4,7 @@ Tags: réservation, salles, coworking
 Requires at least: 5.5
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.7.15
+Stable tag: 2.7.16
 License: GPLv2 or later
 
 Tunnel de réservation en ligne pour S-PACE Business Center.
@@ -66,6 +66,10 @@ dans `[space_mon_espace]` pour l'effacer avant).
   tunnel, ce contrôle n'a lieu qu'à la confirmation, pas à la recherche.
 
 == Changelog ==
+
+= 2.7.16 =
+* Lecteurs d'écran (RGAA 9.1) : les titres d'étape du tunnel et les titres de « mon espace » sont des
+  titres de niveau 2. Aspect inchangé.
 
 = 2.7.15 =
 * `[space_disponibilite]` : la date trouvée et les jours libres du calendrier sont annoncés aux lecteurs
