@@ -69,6 +69,11 @@
     periode: 'Période',
     periodeDate: 'Période ({date})',
     etape: 'Étape {n} sur 5 : {nom}',
+    // (2.7.14) Résultat de la recherche, dit avec l'étape Salle.
+    unEspace: '1 espace disponible.',
+    espaces: '{n} espaces disponibles.',
+    aucunEspace: 'Aucune disponibilité. Essayez une autre date, ou laissez-nous vos coordonnées.',
+    aucunEspaceMulti: 'Aucune disponibilité. Essayez d\'autres dates, ou laissez-nous vos coordonnées.',
     etapes: { 1: 'Recherche', 2: 'Salle', 3: 'Options', 4: 'Paiement', 5: 'Confirmation', 7: 'Paiement' },
     confirmation: 'Confirmation'
   };
@@ -628,8 +633,8 @@
         : '']) : '';
     var corps = state.codePromo
       ? h(['<div class="spr-code-row"><span class="spr-code-tag">', esc(state.codePromo), '</span>',
-        '<button class="spr-btn spr-code-btn" id="spr-code-retirer">Retirer</button></div>',
-        msg ? h(['<div class="spr-code-msg ', msg.classe, '">', esc(msg.texte), '</div>']) : ''])
+        '<button class="spr-btn spr-code-btn" id="spr-code-retirer"', msg ? ' aria-describedby="spr-code-etat"' : '', '>Retirer</button></div>',
+        msg ? h(['<div class="spr-code-msg ', msg.classe, '" id="spr-code-etat">', esc(msg.texte), '</div>']) : ''])
       : h(['<div class="spr-code-row">',
         '<input type="text" id="spr-code-input" placeholder="Votre code" autocomplete="off"', attrsRefus(v && !v.valide && !v.corrige, 'spr-code-erreur'), ' value="', esc(state.codePromoSaisie), '">',
         '<button class="spr-btn spr-code-btn" id="spr-code-appliquer"', state.codePromoLoading ? ' disabled' : '', '>',
@@ -986,7 +991,7 @@
   // montage (render() réécrit root.innerHTML : une zone à l'intérieur serait détruite à chaque rendu).
   // Elle dit les changements d'étape et les messages d'erreur ; le bandeau visible, lui, ne porte
   // aucun rôle d'annonce — un message n'est donc dit qu'une fois, et pas redit tant qu'il reste affiché.
-  var annonceZone = null, annonceEtape = null, annonceErreur = null, annoncePrete = false;
+  var annonceZone = null, annonceEtape = null, annonceErreur = null, annonceResultat = '', annoncePrete = false;
   function zoneAnnonce() {
     if (annonceZone) return annonceZone;
     var z = document.createElement('div');
@@ -1006,14 +1011,36 @@
     }
     return SPR_A11Y.etape.replace('{n}', state.step === 7 ? 4 : state.step).replace('{nom}', SPR_A11Y.etapes[state.step] || '');
   }
-  function annoncer() {
-    var zone = zoneAnnonce(), dits = [];
+  // (2.7.14) Aucun type demandé n'est libre, l'autre l'est : même phrase au bandeau et dans l'annonce.
+  function texteRepli(d) {
+    return 'Aucun ' + libelleTypeEspace(state.search.typeReservation, false) + ' ne convient, mais ces '
+      + libelleTypeEspace(d.type_repli, true) + ' sont libres.';
+  }
+  function texteResultat() {
+    var d = dispoActive();
+    if (state.step !== 2) return '';
+    if (!d || !d.espaces.length) return state.datesSupp.length ? SPR_A11Y.aucunEspaceMulti : SPR_A11Y.aucunEspace;
+    return (d.type_repli ? texteRepli(d) + ' ' : '')
+      + (d.espaces.length === 1 ? SPR_A11Y.unEspace : SPR_A11Y.espaces.replace('{n}', d.espaces.length));
+  }
+  function annoncer(focusDeplace) {
+    var zone = zoneAnnonce(), dits = [], resultat = texteResultat();
     // (lot A) À l'écran final, le titre change sans que l'étape change (vérification, puis verdict).
     var cle = state.step === 6 ? '6|' + texteEtape() : state.step;
-    if (annoncePrete && cle !== annonceEtape) dits.push(texteEtape());
+    // (2.7.14) L'étape Salle dit son résultat ; il est redit seul s'il change sans changement d'étape.
+    if (annoncePrete && cle !== annonceEtape) dits.push(texteEtape() + (resultat ? '. ' + resultat : ''));
+    else if (annoncePrete && resultat !== annonceResultat && resultat) dits.push(resultat);
     if (state.error && state.error !== annonceErreur) dits.push(String(state.error));
-    annonceEtape = cle; annonceErreur = state.error || null; annoncePrete = true;
-    if (dits.length) zone.textContent = dits.join(' ');
+    annonceEtape = cle; annonceErreur = state.error || null; annonceResultat = resultat; annoncePrete = true;
+    if (dits.length) dire(dits.join(' '), focusDeplace);
+  }
+  // Le focus vient de bouger : le lecteur d'écran lit d'abord sa nouvelle place, et pourrait couper
+  // une annonce faite au même instant. Elle part juste après.
+  var annonceAttente = null;
+  function dire(texte, focusDeplace) {
+    clearTimeout(annonceAttente);
+    if (!focusDeplace) { zoneAnnonce().textContent = texte; return; }
+    annonceAttente = setTimeout(function () { zoneAnnonce().textContent = texte; }, 200);
   }
   // Contour de focus : seulement après une tabulation, retiré au premier clic — l'apparence à la
   // souris ne change pas (assets/tunnel.css, règles .spr-clavier).
@@ -1023,20 +1050,53 @@
   // (2.7.11) render() réécrit tout l'écran : le champ actif est détruit et le clavier repart du haut
   // de la page. On note quel élément était actif, et on rend le focus à son remplaçant — seulement si
   // l'étape n'a pas changé. Un refus de saisie (refusContact, focusCgps) place son focus APRÈS, il gagne.
-  var etapeRendue = null;
+  // (2.7.14) Un bouton grisé pendant la recherche ne peut pas garder le focus : on le lui rend ensuite.
+  var etapeRendue = null, focusEnAttente = null;
   function repererFocus() {
     var el = document.activeElement;
+    if (el === document.body && state.step === etapeRendue) return focusEnAttente;
     if (!el || el === root || !root.contains || !root.contains(el) || state.step !== etapeRendue) return null;
     if (el.id) return function (x) { return x.id === el.id; };
+    if (el.classList.contains('spr-title')) return function (x) { return x === root.querySelector('.spr-title'); };
     if (el.type === 'radio') return function (x) { return x.type === 'radio' && x.name === el.name && x.value === el.value; };
     return null;
   }
   function rendreFocus(estLeMeme) {
+    focusEnAttente = null;
     if (!estLeMeme) return;
-    var candidats = root.querySelectorAll('input, select, textarea, button, a');
+    var candidats = root.querySelectorAll('input, select, textarea, button, a, .spr-title');
     for (var i = 0; i < candidats.length; i++) {
-      if (estLeMeme(candidats[i])) { candidats[i].focus({ preventScroll: true }); return; }
+      if (!estLeMeme(candidats[i])) continue;
+      if (candidats[i].disabled) focusEnAttente = estLeMeme;
+      else {
+        if (candidats[i].classList.contains('spr-title')) candidats[i].setAttribute('tabindex', '-1');
+        candidats[i].focus({ preventScroll: true });
+      }
+      return;
     }
+  }
+
+  // (2.7.14) Changement d'étape : le focus va au titre de la nouvelle étape, sinon il retombe en haut de
+  // la page. Pas au chargement de la page (le visiteur n'a encore rien fait dans le tunnel), ni s'il est
+  // parti ailleurs dans la page pendant la recherche. Étape encore en chargement : au premier titre.
+  var visiteurActif = false, titreAttendu = false;
+  ['click', 'keydown', 'change'].forEach(function (t) { root.addEventListener(t, function () { visiteurActif = true; }, true); });
+  function focusTitre(ailleurs) {
+    var titre = root.querySelector('.spr-title');
+    if (!titreAttendu || !titre) return false;
+    titreAttendu = false;
+    if (ailleurs) return false;
+    titre.setAttribute('tabindex', '-1');
+    titre.focus();
+    return true;
+  }
+
+  // (2.7.14) Dernier écran du tunnel (demande enregistrée, lien envoyé) : dit, et le focus y va.
+  function ecranFinal(texte) {
+    root.innerHTML = h(['<div class="spr-card"><div class="spr-banner spr-ok" tabindex="-1">', esc(texte), '</div></div>']);
+    dire(texte, false);
+    var bandeau = root.querySelector('.spr-banner');
+    if (bandeau) bandeau.focus({ preventScroll: true });
   }
 
   // (2.7.12) Les champs refusés portent aria-invalid et renvoient à LEUR message (aria-describedby), à
@@ -1082,6 +1142,9 @@
 
   function render() {
     var focusAvant = repererFocus();
+    var actif = document.activeElement;
+    var ailleurs = !!actif && actif !== document.body && actif !== root && !!root.contains && !root.contains(actif);
+    if (visiteurActif && etapeRendue !== null && state.step !== etapeRendue) titreAttendu = true;
     // L'étape « paiement Stripe » (7) réutilise le point d'étape « Paiement » (4) dans le fil.
     var dotStep = state.step === 7 ? 4 : state.step;
     var stepsHtml = h(['<div class="spr-steps">',
@@ -1124,7 +1187,7 @@
     bindEvents();
     marquerRefus();
     rendreFocus(focusAvant);
-    annoncer();
+    annoncer(focusTitre(ailleurs));
   }
 
   function renderDot(n, label, dotStep) {
@@ -1347,8 +1410,7 @@
     // RÉELLEMENT PROPOSÉ (d.type_repli) — jamais un « Aucune disponibilité » vrai mais inutile qui
     // laisserait partir un client sur une liste d'attente pour un créneau qui n'existera jamais.
     var repliBanner = d.type_repli
-      ? h(['<div class="spr-banner spr-info">Aucun ', libelleTypeEspace(state.search.typeReservation, false),
-        ' ne convient, mais ces ', libelleTypeEspace(d.type_repli, true), ' sont libres.</div>'])
+      ? h(['<div class="spr-banner spr-info">', esc(texteRepli(d)), '</div>'])
       : '';
     var roomsHtml = d.espaces.map(function (e) {
       var sel = state.selectedEspaceId === e.id;
@@ -2938,7 +3000,8 @@
         state.sansCode = false;
         state.codeRefusEnvoi = null;
         // Rejouer seulement s'il y a un code à faire entrer, ou un code à faire sortir des prix.
-        if (state.codePromo || avait) return relancerRechercheCode();
+        // (2.7.14) Le champ a fait place au bouton « Retirer » : le focus y va, et le sort du code est lu.
+        if (state.codePromo || avait) return relancerRechercheCode().then(function () { focusChamp('spr-code-retirer'); });
         render();
         focusChamp('spr-code-input');
         return undefined;
@@ -2957,7 +3020,7 @@
     state.codePromoVerdict = null;
     state.sansCode = false;
     state.codeRefusEnvoi = null;
-    return relancerRechercheCode();
+    return relancerRechercheCode().then(function () { focusChamp('spr-code-input'); });
   }
 
   // « Réserver sans le code » — le code ne valait plus au moment de confirmer (409 nommé). On
@@ -2983,7 +3046,7 @@
       }),
     }).then(function () {
       state.error = null;
-      root.innerHTML = '<div class="spr-card"><div class="spr-banner spr-ok">Vous êtes inscrit(e) — nous vous préviendrons par email dès que ce créneau se libère.</div></div>';
+      ecranFinal('Vous êtes inscrit(e) — nous vous préviendrons par email dès que ce créneau se libère.');
     }).catch(function (err) {
       state.error = err.message;
       render();
@@ -3168,7 +3231,7 @@
     api('/client/demander-lien', { method: 'POST', body: JSON.stringify({ email: email, redirect_url: PAGE_URL }) })
       .then(function () {
         state.error = null;
-        root.innerHTML = '<div class="spr-card"><div class="spr-banner spr-ok">Email envoyé ! Cliquez sur le lien reçu pour revenir ici identifié(e) (valable 2 heures).</div></div>';
+        ecranFinal('Email envoyé ! Cliquez sur le lien reçu pour revenir ici identifié(e) (valable 2 heures).');
       }).catch(function (err) {
         state.error = err.message;
         render();

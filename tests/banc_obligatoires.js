@@ -1,4 +1,4 @@
-// Banc 2.7.11 et 2.7.12 : champs obligatoires signalés (étiquette « * », required, mention), et réponses du
+// Banc 2.7.11 à 2.7.14 : champs obligatoires signalés (étiquette « * », required, mention), et réponses du
 // serveur que le tunnel ignorait. Usage : node banc_obligatoires.js <racine du plugin>
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -104,6 +104,24 @@ const ECRANS = [
     const casse = () => /id="spr-cgps-toggle"[^>]*aria-invalid="true" aria-describedby="spr-cgps-erreur"/.test(m.root.innerHTML) && /id="spr-cgps-erreur"/.test(m.root.innerHTML);
     dit(!casse(), 'conditions générales : rien avant l\'envoi');
     m.prise.reserver(); dit(casse(), 'conditions générales non acceptées : case rattachée au message');
+  }
+  { // (2.7.14) résultat de la recherche annoncé
+    const espaces = (n) => Array.from({ length: n }, (_, i) => Object.assign({}, salle, { id: i + 1 }));
+    let reponse;
+    const m = monter({ racine, reponse: (u) => (/tunnel\/disponibilite/.test(u) ? rep(200, reponse) : new Promise(() => {})) });
+    const s = m.prise.state; s.search.date = '2027-02-11'; s.search.capaciteMin = 6;
+    const chercher = async (r) => { reponse = r; s.step = 1; m.prise.render(); m.prise.rechercher(); await attendre(); return m.annonce(); };
+    const attendu = async (r, texte, nom) => { const a = await chercher(r); dit(a === texte, nom, a); };
+    await attendu({ espaces: espaces(4) }, 'Étape 2 sur 5 : Salle. 4 espaces disponibles.', 'annonce : quatre espaces');
+    await attendu({ espaces: espaces(1) }, 'Étape 2 sur 5 : Salle. 1 espace disponible.', 'annonce : un espace');
+    await attendu({ espaces: [] }, 'Étape 2 sur 5 : Salle. Aucune disponibilité. Essayez une autre date, ou laissez-nous vos coordonnées.', 'annonce : aucune disponibilité');
+    s.search.typeReservation = 'bureau';
+    await attendu({ espaces: espaces(2), type_repli: 'salle_reunion' }, 'Étape 2 sur 5 : Salle. Aucun bureau ne convient, mais ces salles de réunion sont libres. 2 espaces disponibles.', 'annonce : autre type proposé');
+    dit(m.texte().includes('Aucun bureau ne convient, mais ces salles de réunion sont libres.'), 'bandeau : même phrase');
+    reponse = { espaces: espaces(3) }; m.prise.rechercher(null, true); await attendre();
+    dit(m.annonce() === '3 espaces disponibles.', 'même étape, autre résultat : résultat redit', m.annonce());
+    s.step = 3; s.optionsCatalogue = cat; m.prise.render();
+    dit(m.annonce() === 'Étape 3 sur 5 : Options', 'autre étape : pas de résultat', m.annonce());
   }
   { // (2.7.12) étiquettes reliées, dans tous les scripts
     for (const f of ['tunnel', 'disponibilite', 'mon-espace', 'barre']) {

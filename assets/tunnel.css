@@ -111,6 +111,8 @@
 .sresa-montage--tunnel .spr-room-option { flex-wrap: wrap; row-gap: var(--sresa-espace-4, 4px); }
 .sresa-montage--tunnel .spr-room-option .spr-room-main { flex: 1 1 var(--sresa-salle-texte-base, 120px); }
 .sresa-montage--tunnel .spr-room-option .spr-room-price { margin-left: auto; }
+/* (2.7.14) Titre et message final reçoivent le focus : contour seulement au clavier (.spr-clavier). */
+.spr-title:focus, .spr-card > .spr-banner:focus { outline: none; }
 /* (2.7.12) Lu par les lecteurs d'écran, jamais affiché. */
 .spr-lu-seulement { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 /* (2.7.11) Explique l'astérisque des champs obligatoires. */
