@@ -115,6 +115,10 @@ const ECRANS = [
     await attendu({ espaces: espaces(4) }, 'Étape 2 sur 5 : Salle. 4 espaces disponibles.', 'annonce : quatre espaces');
     await attendu({ espaces: espaces(1) }, 'Étape 2 sur 5 : Salle. 1 espace disponible.', 'annonce : un espace');
     await attendu({ espaces: [] }, 'Étape 2 sur 5 : Salle. Aucune disponibilité. Essayez une autre date, ou laissez-nous vos coordonnées.', 'annonce : aucune disponibilité');
+    // (2.7.18) accord au féminin, dans l'annonce et au bandeau
+    s.search.typeReservation = 'salle_reunion';
+    await attendu({ espaces: espaces(2), type_repli: 'bureau' }, 'Étape 2 sur 5 : Salle. Aucune salle de réunion ne convient, mais ces bureaux sont libres. 2 espaces disponibles.', 'annonce : aucune salle, des bureaux libres');
+    dit(m.texte().includes('Aucune salle de réunion ne convient, mais ces bureaux sont libres.'), 'bandeau : aucune salle, des bureaux libres');
     s.search.typeReservation = 'bureau';
     await attendu({ espaces: espaces(2), type_repli: 'salle_reunion' }, 'Étape 2 sur 5 : Salle. Aucun bureau ne convient, mais ces salles de réunion sont libres. 2 espaces disponibles.', 'annonce : autre type proposé');
     dit(m.texte().includes('Aucun bureau ne convient, mais ces salles de réunion sont libres.'), 'bandeau : même phrase');

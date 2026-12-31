@@ -1039,7 +1039,8 @@
   }
   // (2.7.14) Aucun type demandé n'est libre, l'autre l'est : même phrase au bandeau et dans l'annonce.
   function texteRepli(d) {
-    return 'Aucun ' + libelleTypeEspace(state.search.typeReservation, false) + ' ne convient, mais ces '
+    var demande = libelleTypeEspace(state.search.typeReservation, false);
+    return (/^salle/.test(demande) ? 'Aucune ' : 'Aucun ') + demande + ' ne convient, mais ces '
       + libelleTypeEspace(d.type_repli, true) + ' sont libres.';
   }
   function texteResultat() {
