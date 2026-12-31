@@ -1,3 +1,4 @@
-# Hors de l archive (git archive, donc du zip) : les bancs et ce fichier.
+# Hors de l archive (git archive, donc du zip) : les bancs, les outils et ce fichier.
 /tests export-ignore
+/outils export-ignore
 /.gitattributes export-ignore

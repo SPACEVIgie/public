@@ -116,7 +116,7 @@
   font-size: .85em;
   color: var(--sresa-couleur-note, #5f6270);
 }
-.sresa-barre__aide:empty { display: none; }
+.sresa-barre__aide-texte:not(:empty) { margin-left: var(--sresa-espace-12, 12px); }
 .sresa-barre__statut {
   flex: 0 0 100%;
   margin: 0;

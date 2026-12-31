@@ -1,0 +1,80 @@
+// Banc 2.7.11 : champs obligatoires signalés (étiquette « * », required, mention), et réponses du
+// serveur que le tunnel ignorait. Usage : node banc_obligatoires.js <racine du plugin>
+'use strict';
+const { monter, rep, attendre } = require('./banc_outils.js');
+const racine = process.argv[2];
+let vertes = 0, rouges = 0;
+const dit = (ok, nom, vu) => { ok ? vertes++ : rouges++; console.log((ok ? 'VERT  ' : 'ROUGE ') + nom + (!ok && vu !== undefined ? ' — vu : ' + JSON.stringify(vu).slice(0, 160) : '')); };
+const cat = { amenagements: [], restauration: [], pauses: [{ id: 5, nom: 'Café', prix_ht: 5, unite_facturation: 'personne' }] };
+const tarif = { tarif_ht_net: 100, tarif_ttc: 120 };
+const salle = { id: 3, nom: 'Salle A', capacite: 10, tarif };
+const dispo = { espaces: [salle], taille_demandee: { id: 1 } };
+const base = (s) => { s.search.date = '2027-01-12'; s.search.capaciteMin = '4'; s.disponibilite = dispo; s.selectedEspaceId = 3; s.optionsCatalogue = cat; };
+const ECRANS = [
+  ['recherche', (s) => { s.step = 1; }, ['spr-date', 'spr-capacite']],
+  ['recherche à l\'heure', (s) => { s.step = 1; s.search.unite = 'heure'; }, ['spr-date', 'spr-capacite', 'spr-heure-debut', 'spr-heure-fin']],
+  ['recherche, date ajoutée', (s) => { s.step = 1; s.datesSupp = [{ key: 1, date: '', unite: 'journee' }]; }, ['spr-date', 'spr-capacite', 'spr-md-date-1']],
+  ['salle', (s) => { base(s); s.step = 2; }, []],
+  ['options', (s) => { base(s); s.step = 3; }, []],
+  ['pause', (s) => { base(s); s.step = 3; s.pauseModal = { formule_id: 5, nombre_personnes: 4, heure_pause: '10:00' }; }, ['spr-pause-effectif', 'spr-pause-heure']],
+  ['professionnel', (s) => { base(s); s.step = 4; s.optionsPaiement = {}; s.contact.type = 'professionnel'; }, ['spr-c-siret', 'spr-c-nom', 'spr-c-raison', 'spr-c-adresse', 'spr-c-email', 'spr-c-telephone']],
+  ['particulier', (s) => { base(s); s.step = 4; s.optionsPaiement = {}; s.contact.type = 'particulier'; }, ['spr-c-raison', 'spr-c-email', 'spr-c-telephone']],
+  ['récapitulatif', (s) => { base(s); s.step = 5; }, ['spr-cgps-toggle']],
+];
+(async () => {
+  for (const [nom, prep, attendus] of ECRANS) {
+    const m = monter({ racine }); prep(m.prise.state); m.prise.render();
+    const html = m.root.innerHTML;
+    const requis = [...html.matchAll(/<input[^>]*\brequired\b[^>]*>/g)].map((x) => (/ id="([^"]*)"/.exec(x[0]) || [])[1]).filter(Boolean).sort();
+    dit(JSON.stringify(requis) === JSON.stringify([...attendus].sort()), nom + ' : required sur les champs exigés, et eux seuls', requis);
+    for (const id of attendus.filter((x) => x !== 'spr-cgps-toggle')) {
+      const l = new RegExp('<label for="' + id + '">([^<]*)</label>').exec(html);
+      dit(!!l && / \*$/.test(l[1]), nom + ' / ' + id + ' : « * » dans l\'étiquette', l && l[1]);
+    }
+    const etoiles = [...html.matchAll(/<label for="([^"]*)">[^<]* \*<\/label>/g)].map((x) => x[1]);
+    dit(etoiles.every((id) => attendus.includes(id)), nom + ' : pas de « * » sur un champ facultatif', etoiles);
+    const mentions = html.split('* Champ obligatoire').length - 1;
+    const attendu = nom === 'salle' || nom === 'options' ? 0 : 1;
+    dit(mentions === attendu, nom + ' : mention « * Champ obligatoire » ' + attendu + ' fois', mentions);
+  }
+  { // conditions générales : le nom lu contient le lien et l'astérisque
+    const m = monter({ racine }); base(m.prise.state); m.prise.state.step = 5; m.prise.render();
+    const n = /id="spr-cgps-texte">([\s\S]*?)<\/div>/.exec(m.root.innerHTML);
+    dit(/aria-labelledby="spr-cgps-texte"/.test(m.root.innerHTML) && n && n[1].replace(/<[^>]*>/g, '') === "J'ai lu et j'accepte les conditions générales de prestations de services *", 'conditions générales : nom complet', n && n[1]);
+  }
+  { // bureaux
+    const m = monter({ racine }); base(m.prise.state); m.prise.state.step = 2; m.prise.state.search.typeReservation = 'bureau'; m.prise.render();
+    dit(m.root.innerHTML.includes('chaque bureau est affiché à son tarif'), 'étape Salle : texte des bureaux');
+  }
+  { // lien expiré en cours de route
+    let options = 0;
+    const m = monter({ racine, reponse: (u, o) => {
+      if (/options-paiement/.test(u)) { options++; return rep(200, JSON.parse(o.body).token ? { identifie: false, session_expiree: true } : { identifie: false, paiement_en_ligne_disponible: true }); }
+      if (/tunnel\/options/.test(u)) return rep(200, cat);
+      if (/disponibilite/.test(u)) return rep(200, Object.assign({ identifie: false }, dispo));
+      return new Promise(() => {});
+    } });
+    const s = m.prise.state; base(s); s.token = 'jeton'; s.identifie = true; s.step = 4;
+    m.prise.optionsPaiement(); await attendre();
+    const relue = m.appels.filter((a) => /tunnel\/disponibilite/.test(a.url));
+    dit(/lien de connexion a expiré/.test(m.texte()), 'lien expiré : le client est prévenu', m.texte());
+    dit(relue.length === 1 && !/token=/.test(relue[0].url), 'lien expiré : prix relus une fois, sans jeton', relue.map((a) => a.url));
+    dit(options === 2 && s.step === 4 && s.token === null, 'lien expiré : étape gardée, pas de boucle', [options, s.step, s.token]);
+  }
+  { // refus d'un champ à l'envoi, et espaces retirés
+    const m = monter({ racine, reponse: (u) => (/reserver/.test(u) ? rep(400, { error: 'Le champ « adresse électronique » n\'est pas accepté : adresse électronique invalide.', motif: 'champ_invalide', champ: 'email' }) : new Promise(() => {})) });
+    const s = m.prise.state; base(s); s.optionsPaiement = {}; s.step = 5; s.cgpsAcceptees = true;
+    Object.assign(s.contact, { type: 'particulier', raison_sociale: '  Marie  ', email: 'marie@x', telephone: '0612345678' });
+    m.prise.reserver(); await attendre();
+    const envoi = m.appels.filter((a) => /reserver/.test(a.url));
+    dit(envoi.length === 1 && JSON.parse(envoi[0].opts.body).contact.raison_sociale === 'Marie', 'envoi : coordonnées sans espaces autour');
+    dit(s.step === 4 && /adresse électronique invalide/.test(m.texte()), 'refus d\'un champ : retour à l\'étape Paiement avec la phrase du serveur', [s.step]);
+  }
+  { // payé, dossier clos
+    const m = monter({ racine, recherche: '?redirect_status=succeeded', garde: { spr_paiement_reservation: '42' }, reponse: () => rep(200, { confirme: true, dossier_clos: true, numero_devis: 'DEV-1', montant_ttc: 120 }) });
+    await attendre();
+    dit(/Votre paiement a bien été reçu/.test(m.texte()) && !/confirmée?\b/.test(m.texte()), 'payé sur dossier clos : pas de « confirmé »', m.texte());
+  }
+  console.log((rouges ? 'ROUGE' : 'VERT') + ' : ' + vertes + ' vertes, ' + rouges + ' rouges');
+  process.exit(rouges ? 1 : 0);
+})().catch((e) => { console.log('ROUGE banc interrompu : ' + e.stack); process.exit(1); });

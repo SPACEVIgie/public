@@ -38,7 +38,8 @@
     date: 'Choisissez une date.',
     effectif: 'Indiquez le nombre de personnes.',
     heures: 'Indiquez une heure de début et une heure de fin.',
-    cible: 'La page Réserver n\'a pas pu être ouverte.'
+    cible: 'La page Réserver n\'a pas pu être ouverte.',
+    obligatoire: '* Champ obligatoire'
   };
   var compteur = 0;
 
@@ -194,10 +195,10 @@
     if (e.unite === 'heure') {
       var pas = ' step="' + (pasMinutes(inst.regles) * 60) + '"';
       var decrit = ' aria-describedby="' + id + '-erreur-heures"';
-      return '<div class="sresa-barre__champ"><label class="sresa-barre__label" for="' + id + '-heure-debut">Heure de début</label>'
-        + '<input type="time" class="sresa-barre__controle" id="' + id + '-heure-debut" data-sresa-champ="heure-debut"' + pas + decrit + ' value="' + esc(e.heureDebut) + '"></div>'
-        + '<div class="sresa-barre__champ"><label class="sresa-barre__label" for="' + id + '-heure-fin">Heure de fin</label>'
-        + '<input type="time" class="sresa-barre__controle" id="' + id + '-heure-fin" data-sresa-champ="heure-fin"' + pas + decrit + ' value="' + esc(e.heureFin) + '"></div>';
+      return '<div class="sresa-barre__champ"><label class="sresa-barre__label" for="' + id + '-heure-debut">Heure de début *</label>'
+        + '<input type="time" class="sresa-barre__controle" id="' + id + '-heure-debut" data-sresa-champ="heure-debut" required' + pas + decrit + ' value="' + esc(e.heureDebut) + '"></div>'
+        + '<div class="sresa-barre__champ"><label class="sresa-barre__label" for="' + id + '-heure-fin">Heure de fin *</label>'
+        + '<input type="time" class="sresa-barre__controle" id="' + id + '-heure-fin" data-sresa-champ="heure-fin" required' + pas + decrit + ' value="' + esc(e.heureFin) + '"></div>';
     }
     return '';
   }
@@ -223,19 +224,21 @@
     return '<form class="sresa-barre__form" novalidate aria-label="Réserver un espace">'
       + '<div class="sresa-barre__champ sresa-barre__champ--principal"><label class="sresa-barre__label" for="' + id + '-type">Je réserve</label>'
       + '<select class="sresa-barre__controle" id="' + id + '-type" data-sresa-champ="type">' + options(TYPES, e.type) + '</select></div>'
-      + '<div class="sresa-barre__champ sresa-barre__champ--principal"><label class="sresa-barre__label" for="' + id + '-effectif">Effectif</label>'
-      + '<input type="number" min="1" step="1" inputmode="numeric" class="sresa-barre__controle" id="' + id + '-effectif" data-sresa-champ="effectif"'
+      + '<div class="sresa-barre__champ sresa-barre__champ--principal"><label class="sresa-barre__label" for="' + id + '-effectif">Effectif *</label>'
+      + '<input type="number" min="1" step="1" inputmode="numeric" class="sresa-barre__controle" id="' + id + '-effectif" data-sresa-champ="effectif" required'
       + ' placeholder="Nombre de personnes" aria-describedby="' + id + '-erreur-effectif" value="' + esc(e.effectif) + '">'
       + '<span class="sresa-barre__erreur" id="' + id + '-erreur-effectif" data-sresa-erreur="effectif" role="alert"></span></div>'
       + '<fieldset class="sresa-barre__quand"><legend class="sresa-barre__legende">Quand</legend>'
-      + '<div class="sresa-barre__champ"><label class="sresa-barre__label" for="' + id + '-date">Date</label>'
-      + '<input type="date" class="sresa-barre__controle" id="' + id + '-date" data-sresa-champ="date" aria-describedby="' + id + '-erreur-date" value="' + esc(e.date) + '">'
+      + '<div class="sresa-barre__champ"><label class="sresa-barre__label" for="' + id + '-date">Date *</label>'
+      + '<input type="date" class="sresa-barre__controle" id="' + id + '-date" data-sresa-champ="date" required aria-describedby="' + id + '-erreur-date" value="' + esc(e.date) + '">'
       + '<span class="sresa-barre__erreur" id="' + id + '-erreur-date" data-sresa-erreur="date" role="alert"></span></div>'
       + '<div class="sresa-barre__champ"><label class="sresa-barre__label" for="' + id + '-unite">Durée</label>'
       + '<select class="sresa-barre__controle" id="' + id + '-unite" data-sresa-champ="unite">' + htmlUnites(inst) + '</select></div>'
       + '<div class="sresa-barre__creneau" data-sresa-zone="creneau">' + htmlCreneau(inst) + '</div>'
       + '<span class="sresa-barre__erreur" id="' + id + '-erreur-heures" data-sresa-erreur="heures" role="alert"></span>'
-      + '<p class="sresa-barre__aide" data-sresa-zone="aide">' + esc(texteAide(inst)) + '</p>'
+      // (2.7.11) La mention est HORS de la zone « aide », que majAide() réécrit : elle reste affichée.
+      + '<p class="sresa-barre__aide"><span class="sresa-barre__obligatoire">' + esc(TEXTES.obligatoire) + '</span> '
+      + '<span class="sresa-barre__aide-texte" data-sresa-zone="aide">' + esc(texteAide(inst)) + '</span></p>'
       + '</fieldset>'
       + '<div class="sresa-barre__action"><button type="submit" class="sresa-barre__bouton">' + esc(inst.cta) + '</button></div>'
       + '<p class="sresa-barre__statut" data-sresa-zone="statut" role="status" aria-live="polite">' + esc(texteStatut(inst)) + '</p>'

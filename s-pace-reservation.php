@@ -2,7 +2,7 @@
 /**
  * Plugin Name: S-PACE Réservation
  * Description: Tunnel de réservation en ligne S-PACE Business Center — shortcode [space_reservation]. Shortcode [space_mon_espace] : espace client complet, sur le site (email → lien → réservations), avec bouton « Nouvelle réservation » vers le tunnel. Shortcode [space_disponibilite] : prochaine date libre d'une salle. Page de réglages : liste des salles réservables avec shortcode prêt à copier. Consomme l'API S-RESA (bloc 9 de la spec).
- * Version: 2.7.10
+ * Version: 2.7.11
  * Author: S-PACE Business Center
  * Text Domain: space-reservation
  * Update URI: https://github.com/SPACEVIgie/public
@@ -12,7 +12,29 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('SPACE_RESERVATION_VERSION', '2.7.10');
+/**
+ * (2.7.11, PLAN 1.1050) UN SEUL exemplaire à la fois. Deux dossiers du plugin actifs ensemble
+ * déclaraient deux fois les mêmes fonctions : erreur fatale, site arrêté. Un second exemplaire ne
+ * charge plus rien, refuse son activation en disant pourquoi, et prévient dans l'administration.
+ * 🔴 Tout le reste du fichier est dans le « else » : PHP déclare les fonctions de premier niveau AVANT
+ * d'exécuter la première ligne, un simple « return » ici arriverait trop tard.
+ */
+if (defined('SPACE_RESERVATION_VERSION') || function_exists('space_reservation_register_settings')) :
+    register_activation_hook(__FILE__, static function () {
+        wp_die(
+            esc_html('Une autre version du plugin « S-PACE Réservation » est déjà active. Désactivez-la d\'abord, puis activez celle-ci.'),
+            esc_html('S-PACE Réservation'),
+            ['back_link' => true]
+        );
+    });
+    add_action('admin_notices', static function () {
+        if (current_user_can('activate_plugins')) {
+            echo '<div class="notice notice-error"><p>' . esc_html('Deux versions du plugin « S-PACE Réservation » sont actives. Une seule fonctionne : désactivez l\'autre dans la page Extensions.') . '</p></div>';
+        }
+    });
+else :
+
+define('SPACE_RESERVATION_VERSION', '2.7.11');
 // Espace client S-RESA HISTORIQUE (portail Vigie, autre domaine) — repli UNIQUEMENT : n'est plus
 // utilisé quand SPACE_RESERVATION_OPTION_ESPACE_CLIENT_URL (réglage ci-dessous) est renseigné.
 // Conservé pour ne rien casser tant qu'Olivier n'a pas créé la page « Mon espace » du site.
@@ -725,6 +747,10 @@ function space_disponibilite_shortcode($atts) {
         // widget silencieusement vide en production sans que personne ne comprenne pourquoi.
         // PAS de classe .spd-app ici : ce bloc ne doit jamais être ramassé par disponibilite.js
         // (qui initialise CHAQUE .spd-app — il n'y a ici ni salle ni requête à faire).
+        // (2.7.11) Message pour qui rédige la page : un visiteur ne le voit plus.
+        if (!current_user_can('edit_posts')) {
+            return '';
+        }
         return '<div class="spd-erreur-config">[space_disponibilite] : l\'attribut <code>salle</code> est obligatoire (ex. <code>[space_disponibilite salle="PE03"]</code>).</div>';
     }
     // class (pas id) : le shortcode peut apparaître plusieurs fois sur une même page (plusieurs
@@ -738,3 +764,5 @@ function space_disponibilite_shortcode($atts) {
     ]);
 }
 add_shortcode('space_disponibilite', 'space_disponibilite_shortcode');
+
+endif;

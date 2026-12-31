@@ -111,6 +111,8 @@
 .sresa-montage--tunnel .spr-room-option { flex-wrap: wrap; row-gap: var(--sresa-espace-4, 4px); }
 .sresa-montage--tunnel .spr-room-option .spr-room-main { flex: 1 1 var(--sresa-salle-texte-base, 120px); }
 .sresa-montage--tunnel .spr-room-option .spr-room-price { margin-left: auto; }
+/* (2.7.11) Explique l'astérisque des champs obligatoires. */
+.spr-obligatoire { font-size: 12.5px; color: var(--spr-text-soft); margin: 0 0 var(--sresa-espace-14, 14px); padding: 0; }
 .spr-hint { font-size: 12.5px; color: var(--spr-text-soft); margin: -8px 0 var(--sresa-espace-14, 14px); }
 
 .spr-tarif-box {
@@ -217,6 +219,7 @@
    endroit. Cadre pointillé de la même famille que .spr-nanr-box / .spr-identify-box (ce n'est pas
    un choix majeur du parcours), champ + bouton sur une ligne comme .spr-identify-row. */
 .spr-code-box { border: 1px dashed var(--spr-border); border-radius: var(--sresa-rayon-12, 12px); padding: var(--sresa-espace-14, 14px) var(--sresa-espace-16, 16px); margin: var(--sresa-espace-4, 4px) 0 var(--sresa-espace-16, 16px); }
+label.spr-code-title { display: block; }
 .spr-code-title { font-weight: 700; font-size: 13.5px; margin-bottom: var(--sresa-espace-2, 2px); }
 .spr-code-sub { font-size: 12.5px; color: var(--spr-text-soft); margin-bottom: var(--sresa-espace-10, 10px); }
 .spr-code-row { display: flex; align-items: center; gap: var(--sresa-espace-8, 8px); }
@@ -321,6 +324,10 @@
 
 .spr-recap-line { display: flex; justify-content: space-between; padding: var(--sresa-espace-8, 8px) 0; font-size: 13.5px; border-bottom: 1px solid var(--spr-border-soft); }
 .spr-recap-line:last-child { border-bottom: none; }
+.spr-recap-line + .spr-obligatoire, .spr-recap-line + .spr-annonce-remise + .spr-obligatoire { margin-top: var(--sresa-espace-16, 16px); }
+/* (2.7.11) Note d'heure de pause : détachée du trait de la ligne « Options ». */
+.spr-recap-line + .spr-hint-pause { margin-top: var(--sresa-espace-8, 8px); }
+.spr-hint-pause + .spr-hint-pause { margin-top: 0; }
 .spr-recap-line span:last-child { font-weight: 600; text-align: right; }
 /* §4 — le TTC (spr-recap-total) reste le montant dominant à cette étape ; le HT (spr-recap-ht-info,
    juste en dessous) n'est qu'une information secondaire, jamais en avant. */

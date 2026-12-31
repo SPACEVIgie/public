@@ -1003,7 +1003,14 @@
   function doIdentify() {
     var input = root.querySelector('.spme-email-input');
     var email = input ? input.value.trim() : '';
-    if (!email) { state.erreur = 'Merci de renseigner votre email.'; render(); return; }
+    if (!email) {
+      state.erreur = 'Merci de renseigner votre email.';
+      render();
+      // (2.7.11, PLAN 1.752) Le focus revient sur le champ, après render() qui réécrit l'écran.
+      var champ = root.querySelector('.spme-email-input');
+      if (champ) champ.focus();
+      return;
+    }
     state.email = email;
     state.loading = true;
     state.erreur = null;

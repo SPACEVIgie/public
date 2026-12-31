@@ -4,7 +4,7 @@ Tags: réservation, salles, coworking
 Requires at least: 5.5
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.7.10
+Stable tag: 2.7.11
 License: GPLv2 or later
 
 Tunnel de réservation en ligne pour S-PACE Business Center.
@@ -66,6 +66,24 @@ dans `[space_mon_espace]` pour l'effacer avant).
   tunnel, ce contrôle n'a lieu qu'à la confirmation, pas à la recherche.
 
 == Changelog ==
+
+= 2.7.11 =
+* Accessibilité (RGAA 11.10) : les champs obligatoires portent un astérisque dans leur étiquette et
+  l'attribut `required`, avec la mention « * Champ obligatoire », dans la barre de réservation et à
+  chaque étape du tunnel (recherche, pause, coordonnées, conditions générales).
+* Clavier : changer la durée, la période, la salle ou le mode de paiement avec les flèches ne fait plus
+  perdre la position dans la page. La saisie d'une heure n'est plus interrompue.
+* « Code promo » est une étiquette reliée à son champ.
+* Lien de connexion expiré pendant la réservation : le client est prévenu et les prix sont relus.
+* Coordonnée refusée par le serveur : le client est ramené sur le champ concerné.
+* Paiement reçu sur une réservation annulée ou non confirmée : l'écran n'annonce plus une réservation
+  confirmée (quand le serveur le signale).
+* Récapitulatif : la note d'heure de pause est détachée du trait. Étape Salle : le texte parle de
+  bureaux quand la recherche porte sur des bureaux.
+* `[space_disponibilite]` sans code de salle : le message d'erreur n'est montré qu'aux rédacteurs.
+* Deux exemplaires du plugin ne peuvent plus être actifs ensemble : un message remplace l'erreur fatale.
+* Mise à jour : seule une Release publiée est proposée, jamais une simple étiquette ; un zip téléversé
+  sous un autre nom de dossier remplace la version installée au lieu d'en créer une seconde.
 
 = 2.7.10 =
 * Récapitulatif sur une seule date : le créneau est affiché avec la date (journée, matin,

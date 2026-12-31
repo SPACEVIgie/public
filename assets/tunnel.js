@@ -61,6 +61,8 @@
     email: 'Adresse e-mail',
     // (lot B1) Noms accessibles des champs sans intitulé relié possible par for/id seul.
     codePromo: 'Code promo',
+    // (2.7.11) Mention qui explique l'astérisque des étiquettes, sur chaque écran qui en porte.
+    obligatoire: '* Champ obligatoire',
     periode: 'Période',
     periodeDate: 'Période ({date})',
     etape: 'Étape {n} sur 5 : {nom}',
@@ -85,9 +87,16 @@
       'Vous recevrez un courriel de confirmation dès qu\'il sera validé.'],
     inconnu: ['Votre paiement n\'a pas pu être confirmé pour le moment.',
       'Si vous avez été débité, vous recevrez un courriel de confirmation ; sinon vous pouvez réessayer ou nous contacter.'],
+    // (2.7.11) Payé, mais la réservation est annulée ou non confirmée (dossier_clos rendu par le serveur).
+    clos: ['Votre paiement a bien été reçu.',
+      'Votre réservation demande toutefois une vérification de notre équipe, qui revient vers vous. Vous pouvez aussi nous appeler au 05 46 50 46 86.'],
     // (lot A2) Retour d'une redirection de paiement sans réservation gardée dans ce navigateur.
     neutre: 'Retrouvez la suite de votre réservation dans le courriel qui vous a été envoyé.'
   };
+
+  // (2.7.11) RGAA 11.10 : un champ exigé porte « * » dans son étiquette ET l'attribut required. Le
+  // tunnel n'est pas un <form> : required n'y bloque rien, nos propres messages restent seuls affichés.
+  function mentionObligatoire() { return '<p class="spr-obligatoire">' + esc(SPR_A11Y.obligatoire) + '</p>'; }
 
   // (2.3.0) L'identité gardée d'une page à l'autre — window.SpaceIdentite (assets/identite.js, chargé
   // AVANT ce fichier, le même que pour [space_mon_espace]). Sans lui (script absent d'une page servie
@@ -599,11 +608,14 @@
         '<button class="spr-btn spr-code-btn" id="spr-code-retirer">Retirer</button></div>',
         msg ? h(['<div class="spr-code-msg ', msg.classe, '">', esc(msg.texte), '</div>']) : ''])
       : h(['<div class="spr-code-row">',
-        '<input type="text" id="spr-code-input" aria-label="', esc(SPR_A11Y.codePromo), '" placeholder="Votre code" autocomplete="off" value="', esc(state.codePromoSaisie), '">',
+        '<input type="text" id="spr-code-input" placeholder="Votre code" autocomplete="off" value="', esc(state.codePromoSaisie), '">',
         '<button class="spr-btn spr-code-btn" id="spr-code-appliquer"', state.codePromoLoading ? ' disabled' : '', '>',
         state.codePromoLoading ? 'Vérification…' : 'Appliquer', '</button></div>', refusSaisie]);
     return h(['<div class="spr-code-box">',
-      '<div class="spr-code-title">Code promo</div>',
+      // (2.7.11) Une vraie étiquette tant que le champ est là ; code retenu = plus de champ, simple titre.
+      state.codePromo
+        ? h(['<div class="spr-code-title">', esc(SPR_A11Y.codePromo), '</div>'])
+        : h(['<label class="spr-code-title" for="spr-code-input">', esc(SPR_A11Y.codePromo), '</label>']),
       '<div class="spr-code-sub">Si vous en avez un, saisissez-le : les prix ci-dessous se mettent à jour.</div>',
       corps,
       '</div>']);
@@ -985,7 +997,27 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Tab') root.classList.add('spr-clavier'); }, true);
   document.addEventListener('mousedown', function () { root.classList.remove('spr-clavier'); }, true);
 
+  // (2.7.11) render() réécrit tout l'écran : le champ actif est détruit et le clavier repart du haut
+  // de la page. On note quel élément était actif, et on rend le focus à son remplaçant — seulement si
+  // l'étape n'a pas changé. Un refus de saisie (refusContact, focusCgps) place son focus APRÈS, il gagne.
+  var etapeRendue = null;
+  function repererFocus() {
+    var el = document.activeElement;
+    if (!el || el === root || !root.contains || !root.contains(el) || state.step !== etapeRendue) return null;
+    if (el.id) return function (x) { return x.id === el.id; };
+    if (el.type === 'radio') return function (x) { return x.type === 'radio' && x.name === el.name && x.value === el.value; };
+    return null;
+  }
+  function rendreFocus(estLeMeme) {
+    if (!estLeMeme) return;
+    var candidats = root.querySelectorAll('input, select, textarea, button, a');
+    for (var i = 0; i < candidats.length; i++) {
+      if (estLeMeme(candidats[i])) { candidats[i].focus({ preventScroll: true }); return; }
+    }
+  }
+
   function render() {
+    var focusAvant = repererFocus();
     // L'étape « paiement Stripe » (7) réutilise le point d'étape « Paiement » (4) dans le fil.
     var dotStep = state.step === 7 ? 4 : state.step;
     var stepsHtml = h(['<div class="spr-steps">',
@@ -1023,7 +1055,9 @@
       '</div>']) : '';
 
     root.innerHTML = (state.step < 6 || state.step === 7 ? stepsHtml : '') + errorHtml + avisConnexionHtml + avisHtml + body + undoHtml + modalHtml;
+    etapeRendue = state.step;
     bindEvents();
+    rendreFocus(focusAvant);
     annoncer();
   }
 
@@ -1116,8 +1150,8 @@
     var pasMin = pasMinutes();
     var stepAttr = ' step="' + (pasMin * 60) + '"';
     var heureFields = s.unite === 'heure' ? h(['<div class="spr-grid-2">',
-      '<div class="spr-field"><label for="spr-heure-debut">Heure de début</label><input type="time"', stepAttr, ' id="spr-heure-debut" value="', esc(s.heureDebut), '"></div>',
-      '<div class="spr-field"><label for="spr-heure-fin">Heure de fin</label><input type="time"', stepAttr, ' id="spr-heure-fin" value="', esc(s.heureFin), '"></div>',
+      '<div class="spr-field"><label for="spr-heure-debut">Heure de début *</label><input type="time"', stepAttr, ' id="spr-heure-debut" required value="', esc(s.heureDebut), '"></div>',
+      '<div class="spr-field"><label for="spr-heure-fin">Heure de fin *</label><input type="time"', stepAttr, ' id="spr-heure-fin" required value="', esc(s.heureFin), '"></div>',
       '</div>',
       '<div class="spr-hint">Créneaux par tranches de ', pasMin, ' minutes.</div>']) : '';
 
@@ -1138,8 +1172,9 @@
     return dejaClientHtml + renderIdentifyPrompt() + h(['<div class="spr-card">',
       '<div class="spr-title">Réserver un espace</div>',
       '<div class="spr-subtitle">Recherchez la disponibilité d\'une salle ou d\'un bureau S-PACE.</div>',
+      mentionObligatoire(),
       '<div class="spr-grid-2">',
-      '<div class="spr-field"><label for="spr-date">Date</label><input type="date" id="spr-date" value="', esc(s.date), '"></div>',
+      '<div class="spr-field"><label for="spr-date">Date *</label><input type="date" id="spr-date" required value="', esc(s.date), '"></div>',
       '<div class="spr-field"><label for="spr-type">Type d\'espace</label><select id="spr-type">',
       '<option value="salle_reunion"', s.typeReservation === 'salle_reunion' ? ' selected' : '', '>Salle de réunion</option>',
       '<option value="bureau"', s.typeReservation === 'bureau' ? ' selected' : '', '>Bureau</option>',
@@ -1151,7 +1186,7 @@
       '<option value="demi_journee"', s.unite === 'demi_journee' ? ' selected' : '', '>Demi-journée</option>',
       '<option value="heure"', s.unite === 'heure' ? ' selected' : '', '>Heures précises</option>',
       '</select></div>',
-      '<div class="spr-field"><label for="spr-capacite">Effectif</label><input type="number" min="1" id="spr-capacite" value="', esc(s.capaciteMin), '" placeholder="Nombre de personnes"></div>',
+      '<div class="spr-field"><label for="spr-capacite">Effectif *</label><input type="number" min="1" id="spr-capacite" required value="', esc(s.capaciteMin), '" placeholder="Nombre de personnes"></div>',
       '</div>',
       demiField, heureFields,
       (s.unite !== 'heure' && libelleCreneau()) ? h(['<div class="spr-hint">Horaires : ', esc(libelleCreneau()), '</div>']) : '',
@@ -1170,7 +1205,7 @@
     var rows = state.datesSupp.map(function (d) {
       var demiSel = d.unite === 'demi_journee';
       return h(['<div class="spr-multi-date-row">',
-        '<div class="spr-field"><label for="spr-md-date-', d.key, '">Date</label><input type="date" class="spr-multi-date-date" id="spr-md-date-', d.key, '" data-key="', d.key, '" value="', esc(d.date), '"></div>',
+        '<div class="spr-field"><label for="spr-md-date-', d.key, '">Date *</label><input type="date" required class="spr-multi-date-date" id="spr-md-date-', d.key, '" data-key="', d.key, '" value="', esc(d.date), '"></div>',
         '<div class="spr-field"><label for="spr-md-unite-', d.key, '">Durée</label><select class="spr-multi-date-unite" id="spr-md-unite-', d.key, '" data-key="', d.key, '">',
         '<option value="journee"', d.unite === 'journee' ? ' selected' : '', '>Journée</option>',
         '<option value="demi_journee"', demiSel ? ' selected' : '', '>Demi-journée</option>',
@@ -1350,7 +1385,7 @@
 
     return identifyBanner + h(['<div class="spr-card">',
       '<div class="spr-title">Choisissez votre espace</div>',
-      '<div class="spr-subtitle">', sousTitreDate, ' — chaque salle est affichée à son tarif', multiJours ? ' total' : '', '.</div>',
+      '<div class="spr-subtitle">', sousTitreDate, ' — ', (d.type_repli || state.search.typeReservation) === 'bureau' ? 'chaque bureau est affiché' : 'chaque salle est affichée', ' à son tarif', multiJours ? ' total' : '', '.</div>',
       repliBanner,
       nanrHtml,
       renderNanrRefusHtml(),
@@ -1479,6 +1514,7 @@
 
     return h(['<div class="spr-modal-overlay" id="spr-pause-modal-overlay"><div class="spr-modal">',
       '<div class="spr-modal-title">', m.editKey ? 'Modifier la pause' : 'Ajouter une pause', '</div>',
+      mentionObligatoire(),
       '<div class="spr-field"><label for="spr-pause-formule">Formule</label><select id="spr-pause-formule">',
       cat.pauses.map(function (p) {
         return '<option value="' + p.id + '"' + (String(p.id) === String(m.formule_id) ? ' selected' : '') + '>' + esc(p.nom) + '</option>';
@@ -1486,8 +1522,8 @@
       '</select></div>',
       descriptifInfo, prixInfo,
       '<div class="spr-grid-2">',
-      '<div class="spr-field"><label for="spr-pause-effectif">', esc(uniteLabel), '</label><input type="number" min="1" step="1" id="spr-pause-effectif" value="', esc(m.nombre_personnes), '"></div>',
-      '<div class="spr-field"><label for="spr-pause-heure">Heure</label><input type="time" id="spr-pause-heure" value="', esc(m.heure_pause), '"></div>',
+      '<div class="spr-field"><label for="spr-pause-effectif">', esc(uniteLabel), ' *</label><input type="number" min="1" step="1" id="spr-pause-effectif" required value="', esc(m.nombre_personnes), '"></div>',
+      '<div class="spr-field"><label for="spr-pause-heure">Heure *</label><input type="time" id="spr-pause-heure" required value="', esc(m.heure_pause), '"></div>',
       '</div>',
       '<div class="spr-actions spr-end">',
       '<button type="button" class="spr-btn" id="spr-pause-modal-annuler">Annuler</button>',
@@ -1857,14 +1893,14 @@
   // le renvoi vers le lien de connexion existant (2h, POST /client/demander-lien, aucun second
   // mécanisme). Extrait de renderStepPaiement pour rester lisible.
   function renderContactNouveauClient() {
-    var typeHtml = h(['<div class="spr-field">',
-      '<label id="spr-c-type-label">Vous réservez en tant que</label>',
+    var typeHtml = h([mentionObligatoire(), '<div class="spr-field">',
+      '<label id="spr-c-type-label">Vous réservez en tant que *</label>',
       '<div class="spr-payment-choice" role="radiogroup" aria-labelledby="spr-c-type-label">',
       '<label class="spr-payment-option', state.contact.type === 'professionnel' ? ' spr-selected' : '', '">',
-      '<input type="radio" name="spr-c-type" value="professionnel"', state.contact.type === 'professionnel' ? ' checked' : '', '>',
+      '<input type="radio" name="spr-c-type" required value="professionnel"', state.contact.type === 'professionnel' ? ' checked' : '', '>',
       '<div class="spr-po-title">Professionnel</div></label>',
       '<label class="spr-payment-option', state.contact.type === 'particulier' ? ' spr-selected' : '', '">',
-      '<input type="radio" name="spr-c-type" value="particulier"', state.contact.type === 'particulier' ? ' checked' : '', '>',
+      '<input type="radio" name="spr-c-type" required value="particulier"', state.contact.type === 'particulier' ? ' checked' : '', '>',
       '<div class="spr-po-title">Particulier</div></label>',
       '</div></div>']);
 
@@ -1876,10 +1912,10 @@
     if (state.contact.type === 'particulier') {
       return h(['<div class="spr-contact-nouveau">', typeHtml,
         '<div class="spr-grid-2">',
-        '<div class="spr-field"><label for="spr-c-raison">Nom complet</label><input type="text" id="spr-c-raison" value="', esc(state.contact.raison_sociale), '"></div>',
-        '<div class="spr-field"><label for="spr-c-telephone">Téléphone</label><input type="tel" id="spr-c-telephone" value="', esc(state.contact.telephone), '"></div>',
+        '<div class="spr-field"><label for="spr-c-raison">Nom complet *</label><input type="text" id="spr-c-raison" required value="', esc(state.contact.raison_sociale), '"></div>',
+        '<div class="spr-field"><label for="spr-c-telephone">Téléphone *</label><input type="tel" id="spr-c-telephone" required value="', esc(state.contact.telephone), '"></div>',
         '</div>',
-        '<div class="spr-field"><label for="spr-c-email">Email</label><input type="email" id="spr-c-email" autocomplete="email" value="', esc(state.contact.email), '"></div>',
+        '<div class="spr-field"><label for="spr-c-email">Email *</label><input type="email" id="spr-c-email" required autocomplete="email" value="', esc(state.contact.email), '"></div>',
         '</div>']);
     }
 
@@ -1928,20 +1964,20 @@
 
     return h(['<div class="spr-contact-nouveau">', typeHtml,
       '<div class="spr-grid-2">',
-      '<div class="spr-field"><label for="spr-c-siret">SIRET</label>',
-      '<div class="spr-identify-row"><input type="text" inputmode="numeric" maxlength="14" id="spr-c-siret" placeholder="14 chiffres" value="', esc(state.contact.siret), '">',
+      '<div class="spr-field"><label for="spr-c-siret">SIRET *</label>',
+      '<div class="spr-identify-row"><input type="text" inputmode="numeric" maxlength="14" id="spr-c-siret" required placeholder="14 chiffres" value="', esc(state.contact.siret), '">',
       '<button class="spr-btn" id="spr-btn-siret-lookup"', state.siretLookupLoading ? ' disabled' : '', '>Remplir depuis le SIRET</button></div>',
       siretHint,
       '</div>',
-      '<div class="spr-field"><label for="spr-c-nom">Nom du contact</label><input type="text" id="spr-c-nom" value="', esc(state.contact.nom), '"></div>',
+      '<div class="spr-field"><label for="spr-c-nom">Nom du contact *</label><input type="text" id="spr-c-nom" required value="', esc(state.contact.nom), '"></div>',
       '</div>',
       '<div class="spr-grid-2">',
-      '<div class="spr-field"><label for="spr-c-raison">Raison sociale</label><input type="text" id="spr-c-raison" value="', esc(state.contact.raison_sociale), '"></div>',
-      '<div class="spr-field"><label for="spr-c-adresse">Adresse de facturation</label><input type="text" id="spr-c-adresse" value="', esc(state.contact.adresse_facturation), '"></div>',
+      '<div class="spr-field"><label for="spr-c-raison">Raison sociale *</label><input type="text" id="spr-c-raison" required value="', esc(state.contact.raison_sociale), '"></div>',
+      '<div class="spr-field"><label for="spr-c-adresse">Adresse de facturation *</label><input type="text" id="spr-c-adresse" required value="', esc(state.contact.adresse_facturation), '"></div>',
       '</div>',
       '<div class="spr-grid-2">',
-      '<div class="spr-field"><label for="spr-c-email">Email</label><input type="email" id="spr-c-email" autocomplete="email" value="', esc(state.contact.email), '"></div>',
-      '<div class="spr-field"><label for="spr-c-telephone">Téléphone</label><input type="tel" id="spr-c-telephone" value="', esc(state.contact.telephone), '"></div>',
+      '<div class="spr-field"><label for="spr-c-email">Email *</label><input type="email" id="spr-c-email" required autocomplete="email" value="', esc(state.contact.email), '"></div>',
+      '<div class="spr-field"><label for="spr-c-telephone">Téléphone *</label><input type="tel" id="spr-c-telephone" required value="', esc(state.contact.telephone), '"></div>',
       '</div>',
       '</div>']);
   }
@@ -1973,10 +2009,10 @@
       messageHtml = h(['<div class="spr-hint spr-hint-indispo">Merci d\'accepter les conditions ',
         'générales de prestations de services pour envoyer votre demande.</div>']);
     }
-    return h(['<div class="spr-nanr-box', state.cgpsAcceptees ? ' spr-selected' : '', '">',
-      '<input type="checkbox" id="spr-cgps-toggle"', state.cgpsAcceptees ? ' checked' : '', '>',
-      '<div><div class="spr-po-title">',
-      '<label for="spr-cgps-toggle">J\'ai lu et j\'accepte les </label>', lien,
+    return h([mentionObligatoire(), '<div class="spr-nanr-box', state.cgpsAcceptees ? ' spr-selected' : '', '">',
+      '<input type="checkbox" id="spr-cgps-toggle" required aria-labelledby="spr-cgps-texte"', state.cgpsAcceptees ? ' checked' : '', '>',
+      '<div><div class="spr-po-title" id="spr-cgps-texte">',
+      '<label for="spr-cgps-toggle">J\'ai lu et j\'accepte les </label>', lien, ' *',
       '</div></div>',
       '</div>', messageHtml]);
   }
@@ -2092,7 +2128,7 @@
       state.optionsCatalogue ? state.pauses.map(function (pz) {
         var note = noteHeurePause(pz);
         var f = state.optionsCatalogue.pauses.filter(function (p) { return String(p.id) === String(pz.formule_id); })[0];
-        return note ? '<div class="spr-hint">' + esc((f ? f.nom : 'Pause') + ' de ' + pz.heure_pause + ' — ' + note) + '</div>' : '';
+        return note ? '<div class="spr-hint spr-hint-pause">' + esc((f ? f.nom : 'Pause') + ' de ' + pz.heure_pause + ' — ' + note) + '</div>' : '';
       }).join('') : '',
       renderMajorationFerie(),
       montantTtc ? h(['<div class="spr-recap-line spr-recap-total"><span>Montant', enLigne ? ' à régler' : ' estimé', ' TTC</span><span>', montantTtc, '</span></div>']) : '',
@@ -2158,8 +2194,8 @@
         encore,
         '</div>']);
     }
-    if (verif === 'en_cours' || verif === 'inconnu') {
-      var dit = verif === 'en_cours' ? SPR_PAIEMENT.enCours : SPR_PAIEMENT.inconnu;
+    if (verif === 'en_cours' || verif === 'inconnu' || verif === 'clos') {
+      var dit = verif === 'en_cours' ? SPR_PAIEMENT.enCours : (verif === 'clos' ? SPR_PAIEMENT.clos : SPR_PAIEMENT.inconnu);
       return chip + h(['<div class="spr-card spr-confirm-box">',
         '<div class="spr-confirm-icon">⏳</div>',
         '<div class="spr-title">', esc(dit[0]), '</div>',
@@ -2242,8 +2278,10 @@
       };
       if (byId('spr-capacite')) byId('spr-capacite').onchange = function (e) { state.search.capaciteMin = e.target.value; };
       if (byId('spr-demi')) byId('spr-demi').onchange = function (e) { state.search.demiPeriode = e.target.value; render(); };
-      if (byId('spr-heure-debut')) byId('spr-heure-debut').onchange = function (e) { state.search.heureDebut = e.target.value; render(); };
-      if (byId('spr-heure-fin')) byId('spr-heure-fin').onchange = function (e) { state.search.heureFin = e.target.value; render(); };
+      // (2.7.11) Pas de render() ici : rien d'autre à l'écran ne dépend de l'heure, et le navigateur signale
+      // un changement à CHAQUE chiffre — réécrire le champ pendant la frappe faisait perdre la suite.
+      if (byId('spr-heure-debut')) byId('spr-heure-debut').onchange = function (e) { state.search.heureDebut = e.target.value; };
+      if (byId('spr-heure-fin')) byId('spr-heure-fin').onchange = function (e) { state.search.heureFin = e.target.value; };
       // (01/09, lot D court) — bloc « dates supplémentaires » : ajout/retrait/édition d'une ligne.
       if (byId('spr-btn-ajouter-date')) byId('spr-btn-ajouter-date').onclick = ajouterDateSupp;
       document.querySelectorAll('.spr-multi-date-date').forEach(function (el) {
@@ -2862,6 +2900,11 @@
         jours: jours,
       }),
     }).then(function (data) {
+      // (2.7.11, PLAN 1.1007) Lien expiré en cours de route : le serveur le dit (session_expiree), le
+      // tunnel l'ignorait et passait au tarif public sans un mot. Le jeton mort est oublié, le client est
+      // prévenu et les prix sont relus sans lui. Sans jeton, le serveur ne peut plus répondre
+      // session_expiree : pas de boucle.
+      if (data.session_expiree === true && state.token) { redevenirVisiteur(AVIS_LIEN_EXPIRE); return; }
       state.optionsPaiement = data;
       state.identifie = !!data.identifie;
       // Pré-sélection raisonnable du mode par défaut selon ce qui est réellement proposé.
@@ -2965,12 +3008,17 @@
   // « Rechercher » — pour que le visiteur ne voie pas, et ne se voie pas facturer autrement, un prix
   // qui n'est plus le sien. Les modes de paiement réservés au client (crédit salle, facture fin de
   // mois) retombent sur le devis, et l'étape Paiement redemande les siens au serveur.
-  function doDeconnexion() {
+  function doDeconnexion() { return redevenirVisiteur(null); }
+
+  // (2.7.11) Partagé avec le lien de connexion expiré, que le serveur signale à l'étape Paiement :
+  // mêmes gestes, plus un avis affiché. `avis` null = rien à dire.
+  var AVIS_LIEN_EXPIRE = 'Votre lien de connexion a expiré (il est valable 2 heures). Vous pouvez continuer sans être connecté(e), ou redemander un lien.';
+  function redevenirVisiteur(avis) {
     oublierIdentite();
     state.token = null;
     state.identifie = false;
     state.identiteInfo = null;
-    state.avisConnexion = null;
+    state.avisConnexion = avis;
     state.error = null;
     state.optionsPaiement = null;
     if (state.modePaiement === 'credit_salle' || state.modePaiement === 'sur_facture') state.modePaiement = 'devis';
@@ -3161,7 +3209,12 @@
       // saisis à la main, jamais montrés au client, capturés au moment du clic « Remplir depuis
       // le SIRET » et conservés même si le client corrige raison sociale/adresse ensuite.
       var snap = state.siretApiSnapshot;
-      payload.contact = Object.assign({}, state.contact, {
+      // (2.7.11, PLAN 1.752) Les coordonnées partent sans les espaces du début et de la fin.
+      var contact = {};
+      Object.keys(state.contact).forEach(function (k) {
+        contact[k] = typeof state.contact[k] === 'string' ? state.contact[k].trim() : state.contact[k];
+      });
+      payload.contact = Object.assign(contact, {
         naf: snap ? snap.naf : undefined,
         siret_api_raison_sociale: snap ? snap.raison_sociale : undefined,
         siret_api_adresse: snap ? snap.adresse : undefined,
@@ -3170,6 +3223,12 @@
     }
     return payload;
   }
+
+  // Noms de champs du serveur (S-RESA, lib/bornesEntrees.js) → champ de l'étape Paiement.
+  var CHAMPS_SERVEUR = {
+    raison_sociale: 'spr-c-raison', email: 'spr-c-email', responsable_nom: 'spr-c-nom',
+    responsable_telephone: 'spr-c-telephone', adresse_facturation: 'spr-c-adresse', commentaire_general: 'spr-commentaire'
+  };
 
   function doReserver() {
     // (02/11, `1.624`) LE VERROU D'ECRAN, ICI ET NULLE PART AILLEURS. doReserver() est le SEUL
@@ -3256,6 +3315,14 @@
           state.error = null;
           render();
           focusCgps();
+          return;
+        }
+        // (2.7.11, PLAN 1.495) Refus d'UN champ des coordonnées : le serveur le nomme (`champ`). Sa phrase
+        // était affichée au récapitulatif, où ce champ n'existe pas ; on ramène le client dessus.
+        var idRefuse = extra.motif === 'champ_invalide' ? CHAMPS_SERVEUR[extra.champ] : null;
+        if (idRefuse && (!state.identifie || idRefuse === 'spr-commentaire')) {
+          state.step = 4;
+          refusContact(err.message, idRefuse);
           return;
         }
         if (err.status === 409 && (extra.motif === 'code_refuse' || extra.motif === 'code_plafond_atteint')) {
@@ -3529,6 +3596,7 @@
           if (res.status !== 200) return inconnu;
           return res.json().then(function (data) {
             if (data && data.confirme === true) {
+              if (data.dossier_clos === true) return { etat: 'clos', numero: data.numero_devis || null };
               // (lot E) montant_ttc n'est lu que s'il est là ET s'il est un nombre ; rien n'est supposé.
               var montantLu = (typeof data.montant_ttc === 'number' && isFinite(data.montant_ttc)) ? data.montant_ttc : null;
               return { etat: 'confirme', numero: data.numero_devis || null, montant: montantLu };
@@ -3756,7 +3824,7 @@
             state.token = null;
             state.identifie = false;
             state.identiteInfo = null;
-            state.avisConnexion = 'Votre lien de connexion a expiré (il est valable 2 heures). Vous pouvez continuer sans être connecté(e), ou redemander un lien.';
+            state.avisConnexion = AVIS_LIEN_EXPIRE;
           }
           suiteArrivee();
         });

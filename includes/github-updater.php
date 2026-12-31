@@ -56,42 +56,19 @@ class SPR_GitHub_Updater {
 
     /**
      * Dernière version publiée (cachée 6 h ; erreurs cachées 1 h).
-     * 1) Release GitHub « latest » si elle existe (avec changelog) ;
-     * 2) sinon, dernier tag sémantique (permet de publier une màj par simple push d'un tag).
+     * SEULE une Release publiée est proposée. (2.7.11, PLAN 1.996 et 1.1018) Le repli sur l'étiquette la
+     * plus haute est retiré : il se déclenchait sur tout échec (réseau, limite d'appels de GitHub) et
+     * pouvait proposer une version étiquetée mais jamais publiée. Sans réponse : rien n'est proposé.
      */
     private function get_latest_release() {
         $cached = get_transient($this->cache_key);
         if ($cached !== false) {
             return $cached ?: null;
         }
-        // 1) Release "latest"
         $release = $this->api_get('/releases/latest');
         if ($release && !empty($release->tag_name)) {
             set_transient($this->cache_key, $release, 6 * HOUR_IN_SECONDS);
             return $release;
-        }
-        // 2) Repli sur le tag sémantique le plus élevé
-        $tags = $this->api_get('/tags');
-        if (is_array($tags)) {
-            $best = null;
-            foreach ($tags as $tag) {
-                if (empty($tag->name) || !preg_match('/^v?\d+\.\d+/', $tag->name)) {
-                    continue;
-                }
-                if ($best === null || version_compare(ltrim($tag->name, 'vV'), ltrim($best->name, 'vV'), '>')) {
-                    $best = $tag;
-                }
-            }
-            if ($best) {
-                $synth = (object) array(
-                    'tag_name'    => $best->name,
-                    'zipball_url' => 'https://github.com/' . $this->repo . '/archive/refs/tags/' . rawurlencode($best->name) . '.zip',
-                    'assets'      => array(),
-                    'body'        => '',
-                );
-                set_transient($this->cache_key, $synth, 6 * HOUR_IN_SECONDS);
-                return $synth;
-            }
         }
         set_transient($this->cache_key, '', HOUR_IN_SECONDS);
         return null;
@@ -266,7 +243,14 @@ class SPR_GitHub_Updater {
      * vers le slug attendu (« s-pace-reservation ») pour que WordPress remplace le plugin.
      */
     public function fix_source_folder($source, $remote_source, $upgrader, $hook_extra = null) {
-        if (empty($hook_extra['plugin']) || $hook_extra['plugin'] !== $this->basename) {
+        // (2.7.11, PLAN 1.1018) Un zip de CE plugin téléversé à la main sous un autre nom de dossier (le
+        // zip automatique de GitHub) créait un second exemplaire à côté du premier : même renommage, et
+        // WordPress propose alors de remplacer la version installée.
+        $televerse = empty($hook_extra['plugin'])
+            && isset($hook_extra['type'], $hook_extra['action'])
+            && $hook_extra['type'] === 'plugin' && $hook_extra['action'] === 'install'
+            && is_string($source) && file_exists(trailingslashit($source) . basename($this->file));
+        if (!$televerse && (empty($hook_extra['plugin']) || $hook_extra['plugin'] !== $this->basename)) {
             return $source;
         }
         global $wp_filesystem;

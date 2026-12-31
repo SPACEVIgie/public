@@ -63,7 +63,7 @@ function monter(o) {
   let source = fs.readFileSync(path.join(o.racine, 'assets', 'tunnel.js'), 'utf8');
   const fin = '  init();\n})();';
   if (source.split(fin).length !== 2) throw new Error('fin de fichier inattendue');
-  source = source.replace(fin, '  window.__banc = { state: state, render: render, doPayer: (typeof doPayer === "function" ? doPayer : null), rechercherMulti: doRechercheMulti, montant: montantSelection, montantHt: montantSelectionHt, payload: construirePayload, ajouterDate: ajouterDateSupp };\n' + fin);
+  source = source.replace(fin, '  window.__banc = { state: state, render: render, doPayer: (typeof doPayer === "function" ? doPayer : null), rechercherMulti: doRechercheMulti, montant: montantSelection, montantHt: montantSelectionHt, payload: construirePayload, ajouterDate: ajouterDateSupp, optionsPaiement: chargerOptionsPaiement, reserver: doReserver };\n' + fin);
   vm.runInContext(source, vm.createContext(window), { filename: 'tunnel.js' });
   return {
     root, session, local, appels, adresses, journal, prise: window.__banc,
